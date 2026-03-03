@@ -1,0 +1,153 @@
+import openai
+import json
+import os
+import re
+
+
+class SideChannelAI:
+    def __init__(self, api_key, base_url="https://api.deepseek.com", joern_agent=None):
+        self.client = openai.OpenAI(api_key=api_key, base_url=base_url)
+        self.joern_agent = joern_agent
+        pass
+
+
+    def phase1_screening(self, readme_text, candidates):
+        """阶段 2：结合项目背景初筛函数"""
+        prompt = f"""
+        # 项目背景 (README):
+        {readme_text[:2000]}
+
+        # 待审计函数列表 (由静态扫描发现存在执行流失衡):
+        {json.dumps(candidates, indent=2)}
+
+        # 任务:
+        请基于项目背景，筛选出最可能处理敏感数据（如密钥、Token、隐私、核心算法）的函数。
+        仅输出一个包含函数名的 JSON 数组，例如: ["func_a", "func_b"]
+        """
+        response = self.client.chat.completions.create(
+            model="deepseek-chat",
+            messages=[{"role": "system", "content": "你是一个安全审计助手。"},
+                      {"role": "user", "content": prompt}]
+        )
+        # 简单提取 JSON 部分
+        content = response.choices[0].message.content
+        return json.loads(content[content.find("["):content.rfind("]")+1])
+
+    def lookup_symbol(self, symbol_name, functions_data):
+        """利用 Joern 协助查找宏、结构体或类型的定义"""
+        if not symbol_name or str(symbol_name).strip() == "" or str(symbol_name).strip() in ["\"\"", "''"]:
+            return "输入的符号名称无效或为空。"
+            
+        print(f"      [AI Agent] 正在调用 Joern 查询符号定义: {symbol_name} ...")
+        if not self.joern_agent:
+            return "未启用 Joern Agent"
+
+        try:
+            definition_text = self.joern_agent.get_definition(symbol_name)
+            if definition_text and "未能找到" not in definition_text:
+                return f"找到符号 {symbol_name} 的定义:\n{definition_text}"
+        except Exception as e:
+            print(f"Joern 查询异常: {e}")
+            pass
+
+        return f"未找到符号 {symbol_name} 的合适调用位置或定义。"
+
+    def phase2_batch_deep_audit(self, functions_data, src_dir):
+        """阶段 3：带有符号追踪工具的 AI Agent 深度分析侧信道漏洞"""
+        prompt = f"""
+        请深度分析以下函数的源码。这些函数已被证实底层存在逻辑分支执行时间/计算量不平衡。
+        
+        # 待审计函数列表:
+        {json.dumps(functions_data, indent=2)}
+
+        # 审计要求:
+        1. 对于每个函数，请判断其是否受秘密数据控制，以及可能受到的侧信道攻击。
+        2. 【重点】遇到不清楚的结构体或宏,如果会影响判断，可以调用工具 `lookup_symbol` 去查询它在项目中的源代码定义，不要自己猜测！
+        3. 请最终严格以 JSON 数组格式返回结果，每个元素包含以下字段：
+        - "func_name": 函数名
+        - "attack_type": 可能受到的侧信道攻击类型（如 Flush+Reload, Prime+Probe 等，如果没有则填 "无"）
+        - "reason": 理由（请结合你查询到的符号定义，给出确切因为什么字段或宏导致的物理泄露）
+        - "leaked_info": 泄露的信息是什么（如 密钥、签名状态、私钥成员等，如果没有则填 "无"）
+        
+        当你通过多次调用工具获得充分证据后，再输出最终的 JSON 数组结论。不要包含其他多余的文本。
+        """
+        
+        messages = [{"role": "system", "content": "你是一个处理器安全与密码学审计专家。"},
+                    {"role": "user", "content": prompt}]
+        
+        tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "lookup_symbol",
+                    "description": "这是你在当前C项目中搜索符号定义（如结构体struct、宏define、typedef等）的唯一工具，遇到不清楚的类型请立即调用它查看内部字段或逻辑。",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "symbol_name": {
+                                "type": "string",
+                                "description": "要查询的符号名称，例如 'IS_SIG'"
+                            }
+                        },
+                        "required": ["symbol_name"]
+                    }
+                }
+            }
+        ]
+
+        # Agent 核心循环：支持多轮思考和工具调用
+        max_turns = 5
+        for _ in range(max_turns):
+            response = self.client.chat.completions.create(
+                model="deepseek-chat",
+                messages=messages,
+                tools=tools
+            )
+            msg = response.choices[0].message
+            
+            # 如果 AI 决定不调用工具，直接给出结果
+            if not msg.tool_calls:
+                content = msg.content
+                try:
+                    return json.loads(content[content.find("["):content.rfind("]")+1])
+                except Exception as e:
+                    print(f"JSON 解析失败: {e}\n原始内容: {content}")
+                    return []
+            
+            # 如果 AI 调用了工具，执行工具并将结果返回给 AI
+            messages.append(msg) # 记录 AI 的请求
+            for tool_call in msg.tool_calls:
+                if tool_call.function.name == "lookup_symbol":
+                    try:
+                        args = json.loads(tool_call.function.arguments)
+                        symbol_name = args.get("symbol_name", "")
+                        tool_result = self.lookup_symbol(symbol_name, functions_data)
+                        
+                        # 在此处添加打印和输入暂停点
+                        print(f"\n========== {symbol_name} 的查询结果 ==========\n{tool_result}\n============================================\n")
+                        input(">> 请查看输出结果，输入 n 并按回车继续...")
+                        
+                    except Exception as e:
+                        tool_result = f"工具调用失败: {str(e)}"
+                    
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": str(tool_result)[:3000] # 适度截断
+                    })
+        
+        # 超过最大轮次，强制要求出结果
+        messages.append({
+            "role": "user",
+            "content": "已达到最大思考深度，请立即根据已知信息输出最终的 JSON 数组结论。"
+        })
+        response = self.client.chat.completions.create(
+            model="deepseek-chat",
+            messages=messages
+        )
+        content = response.choices[0].message.content
+        try:
+            return json.loads(content[content.find("["):content.rfind("]")+1])
+        except Exception as e:
+            print(f"JSON 解析失败: {e}\n原始内容: {content}")
+            return []
