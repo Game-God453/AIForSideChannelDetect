@@ -19,8 +19,8 @@ done
 export LLVM_COMPILER=clang
 export CC=wllvm
 export CXX=wllvm++
-export CFLAGS="-fcommon -g -O2"
-export CXXFLAGS="-fcommon -g -O2"
+export CFLAGS="-fcommon -fgnu89-inline -O2"
+export CXXFLAGS="-fcommon -fgnu89-inline -O2"
 export FORCE_UNSAFE_CONFIGURE=1
 
 echo "[*] 正在进入项目目录: $PROJECT_DIR"
@@ -35,13 +35,16 @@ fi
 if [ -f "./configure" ]; then
     echo "[*] 正在运行 configure..."
     ./configure CFLAGS="$CFLAGS" CXXFLAGS="$CXXFLAGS" --disable-shared --enable-static
+elif [ -f "./config" ] && grep -q "OpenSSL" ./config 2>/dev/null; then
+    echo "[*] 正在运行 OpenSSL config..."
+    ./config $CFLAGS no-shared no-hw no-asm
 elif [ -f "./CMakeLists.txt" ]; then
     echo "[*] 正在配置 CMake..."
     cmake -DCMAKE_C_FLAGS="$CFLAGS" -DCMAKE_CXX_FLAGS="$CXXFLAGS" -DCMAKE_C_COMPILER=wllvm -DCMAKE_CXX_COMPILER=wllvm++ .
 fi
 
 echo "[*] 开始编译..."
-make -j$(nproc)
+make CC="$CC" CXX="$CXX" LDCMD="$CC" -j$(nproc) || make CC="$CC" CXX="$CXX" LDCMD="$CC" build_apps || make CC="$CC" CXX="$CXX" LDCMD="$CC" -j1
 
 # 4. 提取 Bitcode
 if [ -n "$TARGET_BIN" ]; then
