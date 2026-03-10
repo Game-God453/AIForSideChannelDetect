@@ -4,7 +4,7 @@ import glob
 import subprocess
 import argparse
 import sys
-from collector import get_function_candidates
+from collector import run_detectors
 from ai_engine import SideChannelAI
 
 def extract_function_body(func_name, content):
@@ -84,12 +84,143 @@ def preprocess_project(project_dir, output_dir, target_bin):
         print(f"[-] 预处理失败，退出状态码: {e.returncode}")
         sys.exit(1)
 
+
+
+
+import llvmlite.binding as llvm
+
+def build_llvm_debug_map(bc_file):
+    """从 bc 文件中解析 DWARF 调试信息，建立 函数名 -> {文件路径, 行号} 的映射"""
+    try:
+        with open(bc_file, 'rb') as f:
+            mod = llvm.parse_bitcode(f.read())
+        s = str(mod)
+        
+        dbg_to_info = {}
+        difile_to_path = {}
+        func_to_loc = {}
+        
+        for line in s.splitlines():
+            if line.startswith('!'):
+                if '!DIFile(' in line:
+                    m = re.match(r'!(\d+)\s*=\s*(?:distinct\s*)?!DIFile\(\s*filename:\s*"([^"]+)",\s*directory:\s*"([^"]+)"', line)
+                    if m: difile_to_path[m.group(1)] = m.group(3) + '/' + m.group(2)
+                elif '!DISubprogram(' in line:
+                    node_m = re.match(r'!(\d+)\s*=', line)
+                    name_m = re.search(r'name:\s*"([^"]+)"', line)
+                    file_m = re.search(r'file:\s*!(\d+)', line)
+                    line_m = re.search(r'line:\s*(\d+)', line)
+                    if node_m and name_m and file_m and line_m:
+                        dbg_to_info[node_m.group(1)] = (name_m.group(1), file_m.group(1), int(line_m.group(1)))
+            elif line.startswith('define '):
+                m = re.search(r'@([a-zA-Z0-9_.]+)\(', line)
+                if m:
+                    func_name = m.group(1)
+                    m_dbg = re.search(r'!dbg\s+!(\d+)', line)
+                    if m_dbg:
+                        dbg_id = m_dbg.group(1)
+                        if dbg_id in dbg_to_info:
+                            fn_name, difile_id, line_no = dbg_to_info[dbg_id]
+                            if difile_id in difile_to_path:
+                                func_to_loc[func_name] = {
+                                    "file": difile_to_path[difile_id],
+                                    "line": line_no
+                                }
+        return func_to_loc
+    except Exception as e:
+        print(f"[-] 构建调试信息映射失败: {e}")
+        return {}
+
+def enrich_candidates_with_source_args(candidates, bc_file, src_dir):
+    """带有行号锚点和多行贪婪拼接的终极校验机制补全"""
+    print("[*] 正在从 LLVM.bc 提取 DebugInfo 行号映射以进行编译级锚点校验...")
+    func_to_loc = build_llvm_debug_map(bc_file)
+    if func_to_loc:
+        print(f"[*] 成功构建 LLVM 级函数 行号定位映射 (解析了 {len(func_to_loc)} 个符号)")
+    
+    # 预加载源码 (保留行结构，便于从指定行拼接)
+    source_files = {}
+    for root, _, files in os.walk(src_dir):
+        for file in files:
+            if file.endswith((".c", ".cpp", ".h")):
+                path = os.path.join(root, file)
+                try:
+                    with open(path, 'r', errors='ignore') as f:
+                        source_files[path] = f.readlines()
+                except: pass
+
+    for cand in candidates:
+        func_name = cand["name"]
+        needs_filling = any(arg["name"].startswith("arg_") or not arg["name"] for arg in cand.get("args", []))
+        if not needs_filling: continue
+            
+        real_c_name = func_name.split('.')[0]
+        target_info = func_to_loc.get(func_name)
+        
+        found_args = []
+        if target_info:
+            target_file = target_info["file"]
+            target_line = target_info["line"]
+            target_base = os.path.basename(target_file).split('.')[0]
+            
+            matched_lines = None
+            for path, lines in source_files.items():
+                if os.path.basename(path).split('.')[0] == target_base:
+                    matched_lines = lines
+                    break
+                    
+            if matched_lines and 0 < target_line <= len(matched_lines):
+                # 从 target_line - 1 开始贪婪向下拼接最多50行，直到遇到左花括号或者分号
+                snippet = ""
+                for i in range(target_line - 1, min(target_line + 50, len(matched_lines))):
+                    snippet += matched_lines[i]
+                    if '{' in matched_lines[i] or ';' in matched_lines[i]:
+                        break
+                
+                # 对提取出的锚点代码块进行局部正则匹配提取参数
+                pattern = rf"(?:\w+\s+)*(?:\*)*\s*{real_c_name}\s*\(([^)]*)\)"
+                match = re.search(pattern, snippet)
+                if match:
+                    args_str = match.group(1).strip()
+                    if args_str and args_str != "void":
+                        for arg in args_str.split(','):
+                            arg = re.sub(r'/\*.*?\*/', '', arg).split('=')[0].strip()
+                            parts = re.findall(r'[a-zA-Z_]\w*', arg)
+                            if parts: found_args.append(parts[-1])
+        
+        # 降级兼容：如果在调试信息中未找到行号或没提取出(如内联库函数)，采用全局降级正则
+        if not found_args:
+            # 严格控制正则寻找函数定义的头部，排斥掉函数调用
+            #  要求边界，必须有数据类型如 void, int, MPI 
+            pattern = rf"\b(?:[a-zA-Z_]\w*\s+)+(?:\*\s*)*{real_c_name}\s*\(([^)]*)\)\s*\{{"
+            for path, lines in source_files.items():
+                content = "".join(lines)
+                if real_c_name in content:
+                    match = re.search(pattern, content)
+                    if match:
+                        args_str = match.group(1).strip()
+                        if args_str and args_str != "void":
+                            for arg in args_str.split(','):
+                                arg = re.sub(r'/\*.*?\*/', '', arg).split('=')[0].strip()
+                                parts = re.findall(r'[a-zA-Z_]\w*', arg)
+                                if parts: found_args.append(parts[-1])
+                        break
+                        
+        # 匹配出来的个数与LLVM一致则安全替换
+        if found_args and len(found_args) == len(cand["args"]):
+            for i in range(len(found_args)):
+                cand["args"][i]["name"] = found_args[i]
+
+    return candidates
+
 def main():
     parser = argparse.ArgumentParser(description="Side-Channel Vulnerability AI Audit Workflow")
     parser.add_argument("-p", "--project-dir", required=True, help="项目源码绝对路径")
     parser.add_argument("-o", "--output-dir", required=False, default="./analysis_out", help="中间文件（bc, cpg, 报告）输出目录")
     parser.add_argument("-b", "--target-bin", required=False, default="", help="目标二进制文件名 (如果不指定则自动寻找最大可执行文件)")
     parser.add_argument("-k", "--api-key", required=False, help="DeepSeek API Key (可覆盖内置Key或环境变量)")
+    parser.add_argument("-d", "--detectors", nargs="+", default=None, help="指定要运行的检测器模块名列表 (如 flush_reload_branch prime_probe_array)，默认全部")
+    parser.add_argument("-f", "--force-recompile", action="store_true", help="强制重新编译项目")
     args = parser.parse_args()
 
     # == 配置解析 ==
@@ -105,7 +236,13 @@ def main():
         sys.exit(1)
 
     # 1. 自动化编译与提取
-    preprocess_project(project_dir, output_dir, target_bin)
+    expected_cpg = os.path.join(output_dir, "cpg.bin")
+    existing_bcs = glob.glob(os.path.join(output_dir, "*.bc"))
+    
+    if not args.force_recompile and os.path.exists(expected_cpg) and existing_bcs:
+        print(f"\n[>>> 阶段 0: 跳过编译 (检测到已存在 cpg.bin 与 .bc 文件)]")
+    else:
+        preprocess_project(project_dir, output_dir, target_bin)
     
     # 定位产物
     cpg_file = os.path.join(output_dir, "cpg.bin")
@@ -136,11 +273,14 @@ def main():
 
     # 2. 静态检测粗筛
     print(f"\n[>>> 阶段 2: 静态初步分析]")
-    candidates = get_function_candidates(bc_file)
-    print(f"[+] 发现 {len(candidates)} 个潜在执行时间失衡函数。")
+    candidates = run_detectors(bc_file, active_patterns=args.detectors)
+    print("[*] 正在通过源码快速恢复函数参数原名...")
+    candidates = enrich_candidates_with_source_args(candidates, bc_file, project_dir)
+    print(f"[+] 发现 {len(candidates)} 个具有侧信道漏洞特征的候选函数。")
     if not candidates:
         print("[+] 目标项目中未发现明显失衡漏洞特征程序，安全。")
         sys.exit(0)
+    print(candidates)
 
     # 读取项目 README 用于上下文
     readme = ""

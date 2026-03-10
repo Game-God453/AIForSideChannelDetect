@@ -1,47 +1,64 @@
-import llvmlite.binding as llvm
+import os
+import glob
+import importlib
+import sys
 
-def is_data_dependent(val, visited=None):
-    if visited is None: visited = set()
-    val_id = str(val)
-    if val_id in visited: return False
-    visited.add(val_id)
-    if "load" in val_id.lower() or "phi" in val_id.lower(): return True
-    try:
-        if hasattr(val, 'operands'):
-            for op in val.operands:
-                if is_data_dependent(op, visited): return True
-    except: pass
-    return False
-
-def get_block_cost(block):
-    s = str(block).lower()
-    cost = s.count('\n') + s.count('call ') * 50 + s.count('mul ') * 10 + s.count('shl ') * 5
-    return cost
-
-def get_function_candidates(bc_file):
-    with open(bc_file, 'rb') as f:
-        mod = llvm.parse_bitcode(f.read())
+def get_available_detectors():
+    """扫描 core/detectors 目录以获取所有可用的侧信道检测模式"""
+    detectors_dir = os.path.join(os.path.dirname(__file__), "core", "detectors")
+    if not os.path.exists(detectors_dir):
+        return []
     
-    candidates = []
-    for func in mod.functions:
-        if func.is_declaration or len(list(func.blocks)) < 10: continue
-        
-        for block in func.blocks:
-            instructions = list(block.instructions)
-            if not instructions: continue
-            last_inst = instructions[-1]
-            if last_inst.opcode == 'br':
-                ops = list(last_inst.operands)
-                if len(ops) == 3:
-                    imbalance = abs(get_block_cost(ops[1]) - get_block_cost(ops[2]))
-                    if imbalance > 40 and is_data_dependent(ops[0]):
-                        # 提取元数据：名称、参数列表、返回类型
-                        func_info = {
-                            "name": func.name,
-                            "args": [{"type": str(arg.type), "name": arg.name} for arg in func.arguments],
-                            "return_type": str(func.global_value_type.get_function_return()),
-                            "imbalance": imbalance
-                        }
-                        candidates.append(func_info)
-                        break 
-    return candidates
+    detectors = []
+    for file in os.listdir(detectors_dir):
+        if file.endswith(".py") and not file.startswith("__") and file != "base.py":
+            name = file[:-3]
+            detectors.append(name)
+    return detectors
+
+def run_detectors(bc_file, active_patterns=None):
+    """
+    运行在 active_patterns 中的所有检测脚本。
+    如果 active_patterns 为空或 None，代表执行所有可用的检测器。
+    返回的合并结果是一个包含所有找到的候选函数的列表。
+    """
+    all_detectors = get_available_detectors()
+    if active_patterns:
+        detectors_to_run = [d for d in all_detectors if d in active_patterns]
+    else:
+        detectors_to_run = all_detectors
+
+    if not detectors_to_run:
+        print("[-] 未找到有效的检测模板，或指定的模板不存在。")
+        return []
+
+    print(f"[*] 启用的检测模板: {', '.join(detectors_to_run)}")
+    
+    all_candidates = []
+    seen_funcs = set() # 用来给相同函数去重，或者按类型区分
+    
+    for d_name in detectors_to_run:
+        try:
+            module_name = f"core.detectors.{d_name}"
+            detector_mod = importlib.import_module(module_name)
+            if hasattr(detector_mod, "get_function_candidates"):
+                print(f"[*] 正在运行检测器: {d_name} ...")
+                candidates = detector_mod.get_function_candidates(bc_file)
+                # 收集 candidates 
+                for cand in candidates:
+                    # 在结果中标注检测来源 (尽管在 detector 里也写了)
+                    cand['detector'] = d_name
+                    # 按照 "函数名-漏洞类型" 来进行简单的去重复
+                    sig = f"{cand['name']}-{cand.get('pattern', d_name)}"
+                    if sig not in seen_funcs:
+                        seen_funcs.add(sig)
+                        all_candidates.append(cand)
+        except Exception as e:
+            print(f"[-] 运行检测器 {d_name} 时发生错误: {e}")
+            
+    return all_candidates
+
+# 这是一个向后兼容的方法，提供给 orchestrator.py
+def get_function_candidates(bc_file):
+    # 如果通过老的方法调用，默认运行全部
+    return run_detectors(bc_file, active_patterns=None)
