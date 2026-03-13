@@ -28,7 +28,7 @@ def notification_callback(task_id, stage, message, data=None):
             "data": data
         })
 
-def run_analysis_task(task_id, project_dir):
+def run_analysis_task(task_id, project_dir, detectors=None):
     output_dir = os.path.join(OUTPUT_DIR, task_id)
     os.makedirs(output_dir, exist_ok=True)
     
@@ -36,14 +36,14 @@ def run_analysis_task(task_id, project_dir):
         notification_callback(task_id, stage, message, data)
 
     try:
-        emit("start", "开始分析任务", {"project_dir": project_dir})
+        emit("start", "开始分析任务", {"project_name": os.path.basename(project_dir)})
         # Note: We need to modify orchestrator to accept the emit callback
         orchestrator.run_analysis(
             project_dir=project_dir,
             output_dir=output_dir,
             target_bin="",
             api_key=os.environ.get("DEEPSEEK_API_KEY", "sk-29887bdee44541e9a8ec03f2f2df5106"),
-            detectors=None,
+            detectors=detectors,
             force_recompile=True,
             emit_callback=emit
         )
@@ -63,6 +63,9 @@ def upload_project():
     if file.filename == '':
         return jsonify({"error": "No selected file"}), 400
 
+    detectors_str = request.form.get("detectors", "")
+    detectors = [d.strip() for d in detectors_str.split(',')] if detectors_str else None
+
     task_id = str(uuid.uuid4())
     task_dir = os.path.join(UPLOAD_DIR, task_id)
     os.makedirs(task_dir, exist_ok=True)
@@ -73,12 +76,21 @@ def upload_project():
     try:
         with zipfile.ZipFile(zip_path, 'r') as zip_ref:
             zip_ref.extractall(task_dir)
+            
+        # 如果解压出来只有单独一个文件夹，将项目目录指向那个文件夹
+        extracted_items = os.listdir(task_dir)
+        project_dir = task_dir
+        if len(extracted_items) == 2 and file.filename in extracted_items:
+            for item in extracted_items:
+                if item != file.filename and os.path.isdir(os.path.join(task_dir, item)):
+                    project_dir = os.path.join(task_dir, item)
+                    break
     except Exception as e:
         return jsonify({"error": f"Failed to extract zip: {str(e)}"}), 400
 
     # Start task
     task_queues[task_id] = queue.Queue()
-    thread = threading.Thread(target=run_analysis_task, args=(task_id, task_dir))
+    thread = threading.Thread(target=run_analysis_task, args=(task_id, project_dir, detectors))
     thread.daemon = True
     thread.start()
 
@@ -94,10 +106,12 @@ def stream_status(task_id):
         while True:
             msg = q.get()
             if msg == "DONE":
-                yield f"data: {json.dumps({'stage': 'finished', 'message': 'Process closed'})}\n\n"
+                yield f"event: finished\ndata: {json.dumps({'message': 'Process closed'})}\n\n"
                 break
-            # SSE format
-            yield f"data: {json.dumps(msg, ensure_ascii=False)}\n\n"
+            
+            # 使用 SSE 原生的 event 字段做命名空间
+            stage_name = msg.get("stage", "message")
+            yield f"event: {stage_name}\ndata: {json.dumps(msg, ensure_ascii=False)}\n\n"
 
     return Response(event_stream(), mimetype="text/event-stream")
 
