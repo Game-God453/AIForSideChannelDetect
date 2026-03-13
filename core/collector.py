@@ -5,7 +5,7 @@ import sys
 
 def get_available_detectors():
     """扫描 core/detectors 目录以获取所有可用的侧信道检测模式"""
-    detectors_dir = os.path.join(os.path.dirname(__file__), "core", "detectors")
+    detectors_dir = os.path.join(os.path.dirname(__file__), "detectors")
     if not os.path.exists(detectors_dir):
         return []
     

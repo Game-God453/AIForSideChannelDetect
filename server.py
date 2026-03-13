@@ -53,6 +53,11 @@ def run_analysis_task(task_id, project_dir, detectors=None):
     finally:
         # Send a sentinel value to indicate completion
         if task_id in task_queues:
+            import shutil
+        # 任务结束后清理上传的源码解压文件和目录
+        task_upload_dir = os.path.join(UPLOAD_DIR, task_id)
+        if os.path.exists(task_upload_dir):
+            shutil.rmtree(task_upload_dir, ignore_errors=True)
             task_queues[task_id].put("DONE")
 
 @app.route('/upload', methods=['POST'])

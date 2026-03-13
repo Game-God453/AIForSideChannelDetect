@@ -1,0 +1,1416 @@
+【事件类型: start】
+  => 消息: 开始分析任务
+  => 结构化数据: {
+  "project_name": "gnupg-1.4.13"
+}
+
+【事件类型: phase_0】
+  => 消息: 
+[>>> 阶段 0: 项目自动化预处理 (编译 & 提取)]
+
+【事件类型: info】
+  => 消息: 正在对项目进行全量预处理和编译，这可能需要较长时间，请耐心稍候...
+
+【事件类型: phase_1】
+  => 消息: 
+[>>> 阶段 1: 启动组件]
+
+【事件类型: info】
+  => 消息: [*] 解析到 Bitcode 文件: gpg.bc
+
+【事件类型: info】
+  => 消息: [*] 发现 CPG 文件: cpg.bin，正在启动 Joern 后台 Agent...
+
+【事件类型: info】
+  => 消息: [*] 正在启动 Joern 交互并加载 CPG ...
+
+【事件类型: info】
+  => 消息: [*] Joern 后台实例已就绪并且 CPG 加载完成!
+
+【事件类型: phase_2】
+  => 消息: 
+[>>> 阶段 2: 静态初步分析]
+
+【事件类型: info】
+  => 消息: [*] 启用的检测模板: flush_reload_branch
+
+【事件类型: info】
+  => 消息: [*] 正在运行检测器: flush_reload_branch ...
+
+【事件类型: info】
+  => 消息: [*] 正在通过源码快速恢复函数参数原名...
+
+【事件类型: info】
+  => 消息: [*] 正在从 LLVM.bc 提取 DebugInfo 行号映射以进行编译级锚点校验...
+
+【事件类型: info】
+  => 消息: [+] 发现 63 个具有侧信道漏洞特征的候选函数。
+
+【事件类型: candidates】
+  => 消息: 初步候选函数
+  => 结构化数据: [
+  {
+    "name": "strusage",
+    "args": [
+      {
+        "type": "i32",
+        "name": "level"
+      }
+    ],
+    "return_type": "ptr",
+    "imbalance": 57,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "main",
+    "args": [
+      {
+        "type": "i32",
+        "name": "argc"
+      },
+      {
+        "type": "ptr",
+        "name": "argv"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 51,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "cache_public_key",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "pk"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 48,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "classify_user_id",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "name"
+      },
+      {
+        "type": "ptr",
+        "name": "desc"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 41,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "key_byname",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "retctx"
+      },
+      {
+        "type": "ptr",
+        "name": "namelist"
+      },
+      {
+        "type": "ptr",
+        "name": "pk"
+      },
+      {
+        "type": "ptr",
+        "name": "sk"
+      },
+      {
+        "type": "i32",
+        "name": "secmode"
+      },
+      {
+        "type": "i32",
+        "name": "include_unusable"
+      },
+      {
+        "type": "ptr",
+        "name": "ret_kb"
+      },
+      {
+        "type": "ptr",
+        "name": "ret_kdbhd"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 106,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "parse_auto_key_locate",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "options"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 53,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "keydb_add_resource",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "url"
+      },
+      {
+        "type": "i32",
+        "name": "flags"
+      },
+      {
+        "type": "i32",
+        "name": "secret"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 59,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "do_proc_packets",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "c"
+      },
+      {
+        "type": "ptr",
+        "name": "a"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 212,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "release_list",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "c"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 55,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "list_node",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "c"
+      },
+      {
+        "type": "ptr",
+        "name": "node"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 102,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "check_sig_and_print",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "c"
+      },
+      {
+        "type": "ptr",
+        "name": "node"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 204,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "check_input",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "afx"
+      },
+      {
+        "type": "ptr",
+        "name": "a"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 99,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "parse",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "inp"
+      },
+      {
+        "type": "ptr",
+        "name": "pkt"
+      },
+      {
+        "type": "i32",
+        "name": "onlykeypkts"
+      },
+      {
+        "type": "ptr",
+        "name": "retpos"
+      },
+      {
+        "type": "ptr",
+        "name": "skip"
+      },
+      {
+        "type": "ptr",
+        "name": "out"
+      },
+      {
+        "type": "i32",
+        "name": "DEBUG_PARSE_PACKET"
+      },
+      {
+        "type": "ptr",
+        "name": "dbg_w"
+      },
+      {
+        "type": "ptr",
+        "name": "dbg_f"
+      },
+      {
+        "type": "i32",
+        "name": "endif"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 50,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "write_status_text_and_buffer",
+    "args": [
+      {
+        "type": "i32",
+        "name": "no"
+      },
+      {
+        "type": "ptr",
+        "name": "string"
+      },
+      {
+        "type": "ptr",
+        "name": "buffer"
+      },
+      {
+        "type": "i64",
+        "name": "len"
+      },
+      {
+        "type": "i32",
+        "name": "wrap"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 52,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "list_keyblock",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "keyblock"
+      },
+      {
+        "type": "i32",
+        "name": "secret"
+      },
+      {
+        "type": "i32",
+        "name": "fpr"
+      },
+      {
+        "type": "ptr",
+        "name": "opaque"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 100,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "pin_cb",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "opaque"
+      },
+      {
+        "type": "ptr",
+        "name": "info"
+      },
+      {
+        "type": "ptr",
+        "name": "retstr"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 105,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "check_card_serialno",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "app"
+      },
+      {
+        "type": "ptr",
+        "name": "serialno"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 52,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "ask_card_keysize",
+    "args": [
+      {
+        "type": "i32",
+        "name": "keyno"
+      },
+      {
+        "type": "i32",
+        "name": "nbits"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 102,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "do_sign",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "arg_0"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_1"
+      },
+      {
+        "type": "i32",
+        "name": "arg_2"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_3"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_4"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_5"
+      },
+      {
+        "type": "i64",
+        "name": "arg_6"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_7"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_8"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 107,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "do_change_pin",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "arg_0"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_1"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_2"
+      },
+      {
+        "type": "i32",
+        "name": "arg_3"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_4"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_5"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 106,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "do_check_pin",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "arg_0"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_1"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_2"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_3"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 107,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "does_key_exist",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "app"
+      },
+      {
+        "type": "i32",
+        "name": "keyidx"
+      },
+      {
+        "type": "i32",
+        "name": "generating"
+      },
+      {
+        "type": "i32",
+        "name": "force"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 101,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "store_fpr",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "app"
+      },
+      {
+        "type": "i32",
+        "name": "keynumber"
+      },
+      {
+        "type": "i32",
+        "name": "timestamp"
+      },
+      {
+        "type": "ptr",
+        "name": "m"
+      },
+      {
+        "type": "i64",
+        "name": "mlen"
+      },
+      {
+        "type": "ptr",
+        "name": "e"
+      },
+      {
+        "type": "i64",
+        "name": "elen"
+      },
+      {
+        "type": "ptr",
+        "name": "fpr"
+      },
+      {
+        "type": "i32",
+        "name": "card_version"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 74,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "apdu_open_reader",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "portstr"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 52,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "edit_ownertrust",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "pk"
+      },
+      {
+        "type": "i32",
+        "name": "mode"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 102,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "check_signatures_trust",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "sig"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 103,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "agent_open",
+    "args": [
+      {
+        "type": "i32",
+        "name": "try"
+      },
+      {
+        "type": "ptr",
+        "name": "orig_codeset"
+      }
+    ],
+    "return_type": "ptr",
+    "imbalance": 52,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "sign_file",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "filenames"
+      },
+      {
+        "type": "i32",
+        "name": "detached"
+      },
+      {
+        "type": "ptr",
+        "name": "locusr"
+      },
+      {
+        "type": "i32",
+        "name": "encryptflag"
+      },
+      {
+        "type": "ptr",
+        "name": "remusr"
+      },
+      {
+        "type": "ptr",
+        "name": "outfile"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 50,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "clearsign_file",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "fname"
+      },
+      {
+        "type": "ptr",
+        "name": "locusr"
+      },
+      {
+        "type": "ptr",
+        "name": "outfile"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 157,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "keyedit_menu",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "username"
+      },
+      {
+        "type": "ptr",
+        "name": "locusr"
+      },
+      {
+        "type": "ptr",
+        "name": "commands"
+      },
+      {
+        "type": "i32",
+        "name": "quiet"
+      },
+      {
+        "type": "i32",
+        "name": "seckey_check"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 51,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "show_key_with_all_names",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "arg_0"
+      },
+      {
+        "type": "i32",
+        "name": "arg_1"
+      },
+      {
+        "type": "i32",
+        "name": "arg_2"
+      },
+      {
+        "type": "i32",
+        "name": "arg_3"
+      },
+      {
+        "type": "i32",
+        "name": "arg_4"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 41,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "print_and_check_one_sig",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "keyblock"
+      },
+      {
+        "type": "ptr",
+        "name": "node"
+      },
+      {
+        "type": "ptr",
+        "name": "inv_sigs"
+      },
+      {
+        "type": "ptr",
+        "name": "no_key"
+      },
+      {
+        "type": "ptr",
+        "name": "oth_err"
+      },
+      {
+        "type": "ptr",
+        "name": "is_selfsig"
+      },
+      {
+        "type": "i32",
+        "name": "print_without_key"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 102,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "validate_keys",
+    "args": [
+      {
+        "type": "i32",
+        "name": "interactive"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 49,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "put_record_into_cache",
+    "args": [
+      {
+        "type": "i64",
+        "name": "recno"
+      },
+      {
+        "type": "ptr",
+        "name": "data"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 48,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "tdbio_sync",
+    "args": [],
+    "return_type": "i32",
+    "imbalance": 48,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "tdbio_set_dbname",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "new_dbname"
+      },
+      {
+        "type": "i32",
+        "name": "create"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 51,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "keygen_upd_std_prefs",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "sig"
+      },
+      {
+        "type": "ptr",
+        "name": "opaque"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 49,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "ask_user_id",
+    "args": [
+      {
+        "type": "i32",
+        "name": "mode"
+      }
+    ],
+    "return_type": "ptr",
+    "imbalance": 54,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "generate_subkeypair",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "pub_keyblock"
+      },
+      {
+        "type": "ptr",
+        "name": "sec_keyblock"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 52,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "load_cipher_modules",
+    "args": [],
+    "return_type": "i32",
+    "imbalance": 54,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "load_pubkey_modules",
+    "args": [],
+    "return_type": "i32",
+    "imbalance": 61,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "load_digest_module",
+    "args": [],
+    "return_type": "i32",
+    "imbalance": 118,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "des_get_info",
+    "args": [
+      {
+        "type": "i32",
+        "name": "arg_0"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_1"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_2"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_3"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_4"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_5"
+      },
+      {
+        "type": "ptr",
+        "name": "arg_6"
+      }
+    ],
+    "return_type": "ptr",
+    "imbalance": 329,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "do_twofish_setkey",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "ctx"
+      },
+      {
+        "type": "ptr",
+        "name": "key"
+      },
+      {
+        "type": "i32",
+        "name": "keylen"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 312,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "bf_setkey",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "c"
+      },
+      {
+        "type": "ptr",
+        "name": "key"
+      },
+      {
+        "type": "i32",
+        "name": "keylen"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 675,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "rijndael_setkey",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "ctx"
+      },
+      {
+        "type": "ptr",
+        "name": "key"
+      },
+      {
+        "type": "i32",
+        "name": "keylen"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 318,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "camellia_setkey",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "c"
+      },
+      {
+        "type": "ptr",
+        "name": "key"
+      },
+      {
+        "type": "i32",
+        "name": "keylen"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 736,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "do_setkey",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "ctx"
+      },
+      {
+        "type": "ptr",
+        "name": "key"
+      },
+      {
+        "type": "i32",
+        "name": "keylen"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 106,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "generate_elg_prime",
+    "args": [
+      {
+        "type": "i32",
+        "name": "mode"
+      },
+      {
+        "type": "i32",
+        "name": "pbits"
+      },
+      {
+        "type": "i32",
+        "name": "qbits"
+      },
+      {
+        "type": "ptr",
+        "name": "g"
+      },
+      {
+        "type": "ptr",
+        "name": "ret_factors"
+      }
+    ],
+    "return_type": "ptr",
+    "imbalance": 152,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "get_random_bits",
+    "args": [
+      {
+        "type": "i64",
+        "name": "nbits"
+      },
+      {
+        "type": "i32",
+        "name": "level"
+      },
+      {
+        "type": "i32",
+        "name": "secure"
+      }
+    ],
+    "return_type": "ptr",
+    "imbalance": 107,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "fast_random_poll",
+    "args": [],
+    "return_type": "void",
+    "imbalance": 102,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "update_random_seed_file",
+    "args": [],
+    "return_type": "void",
+    "imbalance": 93,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "mpi_powm",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "res"
+      },
+      {
+        "type": "ptr",
+        "name": "base"
+      },
+      {
+        "type": "ptr",
+        "name": "exponent"
+      },
+      {
+        "type": "ptr",
+        "name": "mod"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 45,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "mpih_sqr_n",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "prodp"
+      },
+      {
+        "type": "ptr",
+        "name": "up"
+      },
+      {
+        "type": "i32",
+        "name": "size"
+      },
+      {
+        "type": "ptr",
+        "name": "tspace"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 49,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "mul_n",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "prodp"
+      },
+      {
+        "type": "ptr",
+        "name": "up"
+      },
+      {
+        "type": "ptr",
+        "name": "vp"
+      },
+      {
+        "type": "i32",
+        "name": "size"
+      },
+      {
+        "type": "ptr",
+        "name": "tspace"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 49,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "native_to_utf8",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "string"
+      }
+    ],
+    "return_type": "ptr",
+    "imbalance": 51,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "handle_iconv_error",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "to"
+      },
+      {
+        "type": "ptr",
+        "name": "from"
+      },
+      {
+        "type": "i32",
+        "name": "use_fallback"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 101,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "utf8_to_native",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "string"
+      },
+      {
+        "type": "i64",
+        "name": "length"
+      },
+      {
+        "type": "i32",
+        "name": "delim"
+      }
+    ],
+    "return_type": "ptr",
+    "imbalance": 258,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "tty_print_string",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "p"
+      },
+      {
+        "type": "i64",
+        "name": "n"
+      }
+    ],
+    "return_type": "void",
+    "imbalance": 48,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "do_get",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "prompt"
+      },
+      {
+        "type": "i32",
+        "name": "hidden"
+      }
+    ],
+    "return_type": "ptr",
+    "imbalance": 48,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "tty_kill_prompt",
+    "args": [],
+    "return_type": "void",
+    "imbalance": 49,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "secmem_init",
+    "args": [
+      {
+        "type": "i64",
+        "name": "n"
+      }
+    ],
+    "return_type": "i32",
+    "imbalance": 63,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  },
+  {
+    "name": "dotlock_create",
+    "args": [
+      {
+        "type": "ptr",
+        "name": "file_to_lock"
+      },
+      {
+        "type": "i32",
+        "name": "flags"
+      }
+    ],
+    "return_type": "ptr",
+    "imbalance": 51,
+    "pattern": "flush+reload",
+    "description": "Control-flow imbalance based on data-dependent branch",
+    "detector": "flush_reload_branch"
+  }
+]
+
+【事件类型: phase_3】
+  => 消息: 
+[>>> 阶段 3: AI 语义提取与初筛]
+

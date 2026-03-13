@@ -4,8 +4,8 @@ import glob
 import subprocess
 import argparse
 import sys
-from collector import run_detectors
-from ai_engine import SideChannelAI
+from core.collector import run_detectors
+from core.ai_engine import SideChannelAI
 
 def extract_function_body(func_name, content):
     """从文件内容中提取指定函数的完整代码"""
@@ -67,7 +67,7 @@ def default_emit(stage, message, data=None):
 
 def preprocess_project(project_dir, output_dir, target_bin, emit_callback=default_emit):
     """调用 shell 脚本对项目进行全量预处理（编译、提取bc、生成cpg）"""
-    script_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "project_preprocessor.sh"))
+    script_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "scripts", "..", "scripts", "project_preprocessor.sh"))
     if not os.path.exists(script_path):
         emit_callback("error", f"[-] 找不到预处理脚本")
         sys.exit(1)
@@ -253,7 +253,7 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
 
     agent = None
     if os.path.exists(cpg_file):
-        from joern_lookup_tool import JoernAgent
+        from core.joern_lookup_tool import JoernAgent
         emit_callback("info", f"[*] 发现 CPG 文件: {os.path.basename(cpg_file)}，正在启动 Joern 后台 Agent...")
         try:
             # 引入了 src_dir 作为第二个参数
