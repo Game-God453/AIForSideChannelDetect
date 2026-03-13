@@ -69,7 +69,7 @@ def preprocess_project(project_dir, output_dir, target_bin, emit_callback=defaul
     """调用 shell 脚本对项目进行全量预处理（编译、提取bc、生成cpg）"""
     script_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "project_preprocessor.sh"))
     if not os.path.exists(script_path):
-        emit_callback("error", f"[-] 找不到预处理脚本: {script_path}")
+        emit_callback("error", f"[-] 找不到预处理脚本")
         sys.exit(1)
         
     emit_callback("phase_0", "\n[>>> 阶段 0: 项目自动化预处理 (编译 & 提取)]")
@@ -81,11 +81,12 @@ def preprocess_project(project_dir, output_dir, target_bin, emit_callback=defaul
         cmd.append(target_bin)
         
     try:
-        # 直接让其在终端显示输出，实时发送到前端
+        emit_callback("info", "正在对项目进行全量预处理和编译，这可能需要较长时间，请耐心稍候...")
         process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         for line in process.stdout:
             print(line, end="")
-            emit_callback("preprocess_log", line.strip())
+            # 取消前端实时的大量编译刷屏
+            # emit_callback("preprocess_log", line.strip())
         process.wait()
         if process.returncode != 0:
             raise subprocess.CalledProcessError(process.returncode, cmd)
@@ -226,7 +227,7 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
         api_key = os.environ.get("DEEPSEEK_API_KEY", "sk-29887bdee44541e9a8ec03f2f2df5106")
         
     if not os.path.exists(project_dir):
-        emit_callback("error", f"[-] 项目目录不存在: {project_dir}")
+        emit_callback("error", f"[-] 项目目录不存在")
         sys.exit(1)
 
     # 1. 自动化编译与提取
@@ -243,16 +244,17 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
     bc_files = glob.glob(os.path.join(output_dir, "*.bc"))
     
     if not bc_files:
-        emit_callback("error", f"[-] 预处理后未在 {output_dir} 找到任何 .bc 文件，流程终止。")
+        emit_callback("error", "[-] 预处理后未找到任何 .bc 文件，流程终止。")
         sys.exit(1)
     bc_file = bc_files[0]  # 如果有多个，取第一个
     emit_callback("phase_1", "\n[>>> 阶段 1: 启动组件]")
-    emit_callback("info", f"[*] 解析到 Bitcode 文件: {bc_file}")
+    # 隐藏前端的具体绝对路径以保证简洁
+    emit_callback("info", f"[*] 解析到 Bitcode 文件: {os.path.basename(bc_file)}")
 
     agent = None
     if os.path.exists(cpg_file):
         from joern_lookup_tool import JoernAgent
-        emit_callback("info", f"[*] 发现 CPG 文件: {cpg_file}，正在启动 Joern 后台 Agent...")
+        emit_callback("info", f"[*] 发现 CPG 文件: {os.path.basename(cpg_file)}，正在启动 Joern 后台 Agent...")
         try:
             # 引入了 src_dir 作为第二个参数
             agent = JoernAgent(cpg_file, project_dir, emit_callback=emit_callback)
@@ -260,7 +262,7 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
             emit_callback("error", f"[-] 启动 Joern 失败: {e}")
             agent = None
     else:
-        emit_callback("warning", f"[-] 警告：未找到 CPG 文件({cpg_file})，Joern 增强检索将被禁用。")
+        emit_callback("warning", "[-] 警告：未找到 CPG 文件，Joern 增强检索将被禁用。")
 
     # 初始化 AI
     ai = SideChannelAI(api_key=api_key, joern_agent=agent, emit_callback=emit_callback)
@@ -336,7 +338,11 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
                 emit_callback("report_entry", output)
                 f_out.write(output + "\n")
     
-    emit_callback("phase_complete", f"\n[+] 🎉 所有审计完成！审计报告已输出至: {report_path}")
+    emit_callback("phase_complete", "\n[+] 🎉 所有审计完成！审计报告已生成。")
+    
+    if os.path.exists(report_path):
+        with open(report_path, "r", encoding="utf-8") as f_rep:
+            emit_callback("final_report", "最终审计报告", data={"content": f_rep.read()})
     
     if hasattr(ai, 'joern_agent') and ai.joern_agent:
         ai.joern_agent.close()

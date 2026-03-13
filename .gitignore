@@ -19,6 +19,7 @@ coverage*
 cache
 nosetests.xml
 coverage.xml
+simulate_frontend.py
 # Jupyter Notebook checkpoints
 ipynb_checkpoints/
 # Environment variables
@@ -29,3 +30,4 @@ idea/
 
 analysis_out/
 workspace/
+joern-cli.tar.gz

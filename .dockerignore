@@ -20,3 +20,5 @@ env/
 .vscode/
 frontend_test_log.txt
 *.zip
+
+simulate_frontend.py

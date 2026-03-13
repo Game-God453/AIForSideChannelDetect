@@ -24,7 +24,7 @@ class JoernAgent:
             if not os.path.exists(joern_bin):
                 raise FileNotFoundError("joern executable not found")
 
-        log(f"[*] 正在启动 Joern 交互并加载 CPG: {self.cpg_path} ...")
+        log(f"[*] 正在启动 Joern 交互并加载 CPG ...")
         # 启动 Joern 控制台
         # -nocolors 去除 ANSI 控制符，便于正则匹配
         # 设置较大的 dimensions 避免 pexpect 截断过长行的 echo

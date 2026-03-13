@@ -85,7 +85,7 @@ class SideChannelAI:
                 "type": "function",
                 "function": {
                     "name": "lookup_symbol",
-                    "description": "这是你在当前C项目中搜索符号定义（如结构体struct、宏define、typedef等）的唯一工具，遇到不清楚的类型请立即调用它查看内部字段或逻辑。",
+                    "description": "这是你在当前项目中搜索符号定义的工具。如果有多个未知类型，可并发调用本工具多次，提高搜索效率",
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -131,12 +131,6 @@ class SideChannelAI:
                         args = json.loads(tool_call.function.arguments)
                         symbol_name = args.get("symbol_name", "")
                         tool_result = self.lookup_symbol(symbol_name, functions_data)
-                        
-                        # 在此处添加打印和输入暂停点
-                        self._emit("tool_result", f"========== {symbol_name} 的查询结果 ==========\n{tool_result}\n============================================")
-                        # 如果是控制台运行，可以保留输入，但如果是 API 运行，则跳过
-                        if not self.emit_callback:
-                            input(">> 请查看输出结果，输入 n 并按回车继续...")
                         
                     except Exception as e:
                         tool_result = f"工具调用失败: {str(e)}"
