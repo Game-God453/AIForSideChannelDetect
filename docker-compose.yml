@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  side-channel-auditor:
+    build: .
+    container_name: sc-auditor-backend
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+    environment:
+      # 可在此处填入需要覆盖的大模型密钥，如果没有会使用后端的内置默认Key
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-sk-29887bdee44541e9a8ec03f2f2df5106}
+    volumes:
+      # 将分析产出的结果挂载到外边的当前目录，以防停掉容器后找不到文件
+      - ./analysis_out:/app/analysis_out

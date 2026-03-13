@@ -1,0 +1,22 @@
+__pycache__/
+*.pyc
+
+# 忽略临时以及构建好的二进制文件
+*.bc
+*.bin
+*.ll
+
+# 忽略可能已经存在的本地分析临时产物
+analysis_out/
+workspace/
+
+# 忽略本地虚拟环境
+venv/
+analyzer_env/
+env/
+
+# 忽略隐藏目录及本地日志
+.git/
+.vscode/
+frontend_test_log.txt
+*.zip
