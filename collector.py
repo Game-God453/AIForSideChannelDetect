@@ -16,12 +16,18 @@ def get_available_detectors():
             detectors.append(name)
     return detectors
 
-def run_detectors(bc_file, active_patterns=None):
+def run_detectors(bc_file, active_patterns=None, emit_callback=None):
     """
     运行在 active_patterns 中的所有检测脚本。
     如果 active_patterns 为空或 None，代表执行所有可用的检测器。
     返回的合并结果是一个包含所有找到的候选函数的列表。
     """
+    def log(msg):
+        if emit_callback:
+            emit_callback("info", msg)
+        else:
+            print(msg)
+
     all_detectors = get_available_detectors()
     if active_patterns:
         detectors_to_run = [d for d in all_detectors if d in active_patterns]
@@ -29,10 +35,10 @@ def run_detectors(bc_file, active_patterns=None):
         detectors_to_run = all_detectors
 
     if not detectors_to_run:
-        print("[-] 未找到有效的检测模板，或指定的模板不存在。")
+        log("[-] 未找到有效的检测模板，或指定的模板不存在。")
         return []
 
-    print(f"[*] 启用的检测模板: {', '.join(detectors_to_run)}")
+    log(f"[*] 启用的检测模板: {', '.join(detectors_to_run)}")
     
     all_candidates = []
     seen_funcs = set() # 用来给相同函数去重，或者按类型区分
@@ -42,7 +48,7 @@ def run_detectors(bc_file, active_patterns=None):
             module_name = f"core.detectors.{d_name}"
             detector_mod = importlib.import_module(module_name)
             if hasattr(detector_mod, "get_function_candidates"):
-                print(f"[*] 正在运行检测器: {d_name} ...")
+                log(f"[*] 正在运行检测器: {d_name} ...")
                 candidates = detector_mod.get_function_candidates(bc_file)
                 # 收集 candidates 
                 for cand in candidates:
@@ -54,11 +60,14 @@ def run_detectors(bc_file, active_patterns=None):
                         seen_funcs.add(sig)
                         all_candidates.append(cand)
         except Exception as e:
-            print(f"[-] 运行检测器 {d_name} 时发生错误: {e}")
+            if emit_callback:
+                emit_callback("error", f"[-] 运行检测器 {d_name} 时发生错误: {e}")
+            else:
+                print(f"[-] 运行检测器 {d_name} 时发生错误: {e}")
             
     return all_candidates
 
 # 这是一个向后兼容的方法，提供给 orchestrator.py
-def get_function_candidates(bc_file):
+def get_function_candidates(bc_file, emit_callback=None):
     # 如果通过老的方法调用，默认运行全部
-    return run_detectors(bc_file, active_patterns=None)
+    return run_detectors(bc_file, active_patterns=None, emit_callback=emit_callback)

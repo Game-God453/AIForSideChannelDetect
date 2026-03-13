@@ -62,14 +62,17 @@ def find_func_source(func_name, src_dir):
                             return func_body, path
     return "未找到源码", ""
 
-def preprocess_project(project_dir, output_dir, target_bin):
+def default_emit(stage, message, data=None):
+    print(f"[{stage}] {message}")
+
+def preprocess_project(project_dir, output_dir, target_bin, emit_callback=default_emit):
     """调用 shell 脚本对项目进行全量预处理（编译、提取bc、生成cpg）"""
     script_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "project_preprocessor.sh"))
     if not os.path.exists(script_path):
-        print(f"[-] 找不到预处理脚本: {script_path}")
+        emit_callback("error", f"[-] 找不到预处理脚本: {script_path}")
         sys.exit(1)
         
-    print(f"\n[>>> 阶段 0: 项目自动化预处理 (编译 & 提取)]")
+    emit_callback("phase_0", "\n[>>> 阶段 0: 项目自动化预处理 (编译 & 提取)]")
     # 赋予执行权限
     subprocess.run(["chmod", "+x", script_path])
     
@@ -78,10 +81,16 @@ def preprocess_project(project_dir, output_dir, target_bin):
         cmd.append(target_bin)
         
     try:
-        # 直接让其在终端显示输出
-        subprocess.check_call(cmd)
+        # 直接让其在终端显示输出，实时发送到前端
+        process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        for line in process.stdout:
+            print(line, end="")
+            emit_callback("preprocess_log", line.strip())
+        process.wait()
+        if process.returncode != 0:
+            raise subprocess.CalledProcessError(process.returncode, cmd)
     except subprocess.CalledProcessError as e:
-        print(f"[-] 预处理失败，退出状态码: {e.returncode}")
+        emit_callback("error", f"[-] 预处理失败，退出状态码: {e.returncode}")
         sys.exit(1)
 
 
@@ -131,12 +140,11 @@ def build_llvm_debug_map(bc_file):
         print(f"[-] 构建调试信息映射失败: {e}")
         return {}
 
-def enrich_candidates_with_source_args(candidates, bc_file, src_dir):
-    """带有行号锚点和多行贪婪拼接的终极校验机制补全"""
-    print("[*] 正在从 LLVM.bc 提取 DebugInfo 行号映射以进行编译级锚点校验...")
+def enrich_candidates_with_source_args(candidates, bc_file, src_dir, emit_callback=default_emit):
+    emit_callback("info", "[*] 正在从 LLVM.bc 提取 DebugInfo 行号映射以进行编译级锚点校验...")
     func_to_loc = build_llvm_debug_map(bc_file)
     if func_to_loc:
-        print(f"[*] 成功构建 LLVM 级函数 行号定位映射 (解析了 {len(func_to_loc)} 个符号)")
+        emit_callback("info", f"[*] 成功构建 LLVM 级函数 行号定位映射 (解析了 {len(func_to_loc)} 个符号)")
     
     # 预加载源码 (保留行结构，便于从指定行拼接)
     source_files = {}
@@ -213,74 +221,60 @@ def enrich_candidates_with_source_args(candidates, bc_file, src_dir):
 
     return candidates
 
-def main():
-    parser = argparse.ArgumentParser(description="Side-Channel Vulnerability AI Audit Workflow")
-    parser.add_argument("-p", "--project-dir", required=True, help="项目源码绝对路径")
-    parser.add_argument("-o", "--output-dir", required=False, default="./analysis_out", help="中间文件（bc, cpg, 报告）输出目录")
-    parser.add_argument("-b", "--target-bin", required=False, default="", help="目标二进制文件名 (如果不指定则自动寻找最大可执行文件)")
-    parser.add_argument("-k", "--api-key", required=False, help="DeepSeek API Key (可覆盖内置Key或环境变量)")
-    parser.add_argument("-d", "--detectors", nargs="+", default=None, help="指定要运行的检测器模块名列表 (如 flush_reload_branch prime_probe_array)，默认全部")
-    parser.add_argument("-f", "--force-recompile", action="store_true", help="强制重新编译项目")
-    args = parser.parse_args()
-
-    # == 配置解析 ==
-    project_dir = os.path.abspath(args.project_dir)
-    output_dir = os.path.abspath(args.output_dir)
-    target_bin = args.target_bin
-    
-    # 默认 Key 与环境变量覆盖，或通过命令行参数覆盖
-    api_key = args.api_key or os.environ.get("DEEPSEEK_API_KEY", "sk-29887bdee44541e9a8ec03f2f2df5106")
-    
+def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_key=None, detectors=None, force_recompile=False, emit_callback=default_emit):
+    if not api_key:
+        api_key = os.environ.get("DEEPSEEK_API_KEY", "sk-29887bdee44541e9a8ec03f2f2df5106")
+        
     if not os.path.exists(project_dir):
-        print(f"[-] 项目目录不存在: {project_dir}")
+        emit_callback("error", f"[-] 项目目录不存在: {project_dir}")
         sys.exit(1)
 
     # 1. 自动化编译与提取
     expected_cpg = os.path.join(output_dir, "cpg.bin")
     existing_bcs = glob.glob(os.path.join(output_dir, "*.bc"))
     
-    if not args.force_recompile and os.path.exists(expected_cpg) and existing_bcs:
-        print(f"\n[>>> 阶段 0: 跳过编译 (检测到已存在 cpg.bin 与 .bc 文件)]")
+    if not force_recompile and os.path.exists(expected_cpg) and existing_bcs:
+        emit_callback("phase_0", "\n[>>> 阶段 0: 跳过编译 (检测到已存在 cpg.bin 与 .bc 文件)]")
     else:
-        preprocess_project(project_dir, output_dir, target_bin)
+        preprocess_project(project_dir, output_dir, target_bin, emit_callback)
     
     # 定位产物
     cpg_file = os.path.join(output_dir, "cpg.bin")
     bc_files = glob.glob(os.path.join(output_dir, "*.bc"))
     
     if not bc_files:
-        print(f"[-] 预处理后未在 {output_dir} 找到任何 .bc 文件，流程终止。")
+        emit_callback("error", f"[-] 预处理后未在 {output_dir} 找到任何 .bc 文件，流程终止。")
         sys.exit(1)
     bc_file = bc_files[0]  # 如果有多个，取第一个
-    print(f"\n[>>> 阶段 1: 启动组件]")
-    print(f"[*] 解析到 Bitcode 文件: {bc_file}")
+    emit_callback("phase_1", "\n[>>> 阶段 1: 启动组件]")
+    emit_callback("info", f"[*] 解析到 Bitcode 文件: {bc_file}")
 
     agent = None
     if os.path.exists(cpg_file):
         from joern_lookup_tool import JoernAgent
-        print(f"[*] 发现 CPG 文件: {cpg_file}，正在启动 Joern 后台 Agent...")
+        emit_callback("info", f"[*] 发现 CPG 文件: {cpg_file}，正在启动 Joern 后台 Agent...")
         try:
             # 引入了 src_dir 作为第二个参数
-            agent = JoernAgent(cpg_file, project_dir)
+            agent = JoernAgent(cpg_file, project_dir, emit_callback=emit_callback)
         except Exception as e:
-            print(f"[-] 启动 Joern 失败: {e}")
+            emit_callback("error", f"[-] 启动 Joern 失败: {e}")
             agent = None
     else:
-        print(f"[-] 警告：未找到 CPG 文件({cpg_file})，Joern 增强检索将被禁用。")
+        emit_callback("warning", f"[-] 警告：未找到 CPG 文件({cpg_file})，Joern 增强检索将被禁用。")
 
     # 初始化 AI
-    ai = SideChannelAI(api_key=api_key, joern_agent=agent)
+    ai = SideChannelAI(api_key=api_key, joern_agent=agent, emit_callback=emit_callback)
 
     # 2. 静态检测粗筛
-    print(f"\n[>>> 阶段 2: 静态初步分析]")
-    candidates = run_detectors(bc_file, active_patterns=args.detectors)
-    print("[*] 正在通过源码快速恢复函数参数原名...")
-    candidates = enrich_candidates_with_source_args(candidates, bc_file, project_dir)
-    print(f"[+] 发现 {len(candidates)} 个具有侧信道漏洞特征的候选函数。")
+    emit_callback("phase_2", "\n[>>> 阶段 2: 静态初步分析]")
+    candidates = run_detectors(bc_file, active_patterns=detectors, emit_callback=emit_callback)
+    emit_callback("info", "[*] 正在通过源码快速恢复函数参数原名...")
+    candidates = enrich_candidates_with_source_args(candidates, bc_file, project_dir, emit_callback)
+    emit_callback("info", f"[+] 发现 {len(candidates)} 个具有侧信道漏洞特征的候选函数。")
     if not candidates:
-        print("[+] 目标项目中未发现明显失衡漏洞特征程序，安全。")
-        sys.exit(0)
-    print(candidates)
+        emit_callback("info", "[+] 目标项目中未发现明显失衡漏洞特征程序，安全。")
+        return
+    emit_callback("candidates", "初步候选函数", data=candidates)
 
     # 读取项目 README 用于上下文
     readme = ""
@@ -297,22 +291,23 @@ def main():
             break
 
     # 3. AI 初筛
-    print(f"\n[>>> 阶段 3: AI 语义提取与初筛]")
+    emit_callback("phase_3", "\n[>>> 阶段 3: AI 语义提取与初筛]")
     shortlist = ai.phase1_screening(readme, candidates)
-    print(f"[+] AI 根据业务上下文锁定 {len(shortlist)} 个高危密码学/敏感业务函数: {shortlist}")
+    emit_callback("info", f"[+] AI 根据业务上下文锁定 {len(shortlist)} 个高危密码学/敏感业务函数")
+    emit_callback("shortlist", "高危业务函数", data=shortlist)
 
     if not shortlist:
-        print("[+] 经过 AI 筛选，所有候选函数均不涉及核心敏感资产。")
-        sys.exit(0)
+        emit_callback("info", "[+] 经过 AI 筛选，所有候选函数均不涉及核心敏感资产。")
+        return
 
     # 4. AI 深度审计
-    print(f"\n[>>> 阶段 4: 带有 Joern AST 工具链的深度推理审计]")
+    emit_callback("phase_4", "\n[>>> 阶段 4: 带有 Joern AST 工具链的深度推理审计]")
     report_path = os.path.join(output_dir, "ai_audit_report.txt")
     batch_size = 5
     with open(report_path, "w", encoding="utf-8") as f_out:
         for i in range(0, len(shortlist), batch_size):
             batch_funcs = shortlist[i:i+batch_size]
-            print(f"\n[!] 正在批量发送并审计 ({i+1}~{min(i+batch_size, len(shortlist))}/{len(shortlist)}): {batch_funcs}")
+            emit_callback("info", f"\n[!] 正在批量发送并审计 ({i+1}~{min(i+batch_size, len(shortlist))}/{len(shortlist)}): {batch_funcs}")
             
             functions_data = []
             for func_name in batch_funcs:
@@ -324,6 +319,7 @@ def main():
                 })
                 
             reports = ai.phase2_batch_deep_audit(functions_data, project_dir)
+            emit_callback("audit_reports", "审计结果", data=reports)
             
             for report in reports:
                 func_name = report.get("func_name", "Unknown")
@@ -337,13 +333,32 @@ def main():
                     f"泄露的信息: {leaked_info}\n"
                     f"理由: {reason}\n"
                 )
-                print(output)
+                emit_callback("report_entry", output)
                 f_out.write(output + "\n")
     
-    print(f"\n[+] 🎉 所有审计完成！审计报告已输出至: {report_path}")
+    emit_callback("phase_complete", f"\n[+] 🎉 所有审计完成！审计报告已输出至: {report_path}")
     
     if hasattr(ai, 'joern_agent') and ai.joern_agent:
         ai.joern_agent.close()
+
+def main():
+    parser = argparse.ArgumentParser(description="Side-Channel Vulnerability AI Audit Workflow")
+    parser.add_argument("-p", "--project-dir", required=True, help="项目源码绝对路径")
+    parser.add_argument("-o", "--output-dir", required=False, default="./analysis_out", help="中间文件（bc, cpg, 报告）输出目录")
+    parser.add_argument("-b", "--target-bin", required=False, default="", help="目标二进制文件名 (如果不指定则自动寻找最大可执行文件)")
+    parser.add_argument("-k", "--api-key", required=False, help="DeepSeek API Key (可覆盖内置Key或环境变量)")
+    parser.add_argument("-d", "--detectors", nargs="+", default=None, help="指定要运行的检测器模块名列表 (如 flush_reload_branch prime_probe_array)，默认全部")
+    parser.add_argument("-f", "--force-recompile", action="store_true", help="强制重新编译项目")
+    args = parser.parse_args()
+    
+    run_analysis(
+        project_dir=os.path.abspath(args.project_dir),
+        output_dir=os.path.abspath(args.output_dir),
+        target_bin=args.target_bin,
+        api_key=args.api_key,
+        detectors=args.detectors,
+        force_recompile=args.force_recompile
+    )
 
 if __name__ == "__main__":
     main()

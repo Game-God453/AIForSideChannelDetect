@@ -6,10 +6,17 @@ import time
 import json
 
 class JoernAgent:
-    def __init__(self, cpg_path, src_dir, max_startup_time=60):
+    def __init__(self, cpg_path, src_dir, max_startup_time=60, emit_callback=None):
         self.cpg_path = cpg_path
         self.src_dir = src_dir
+        self.emit_callback = emit_callback
         
+        def log(msg):
+            if self.emit_callback:
+                self.emit_callback("info", msg)
+            else:
+                print(msg, flush=True)
+
         # 查找可用的 joern 命令
         joern_bin = "joern"
         if not subprocess.run(["which", joern_bin], capture_output=True).returncode == 0:
@@ -17,7 +24,7 @@ class JoernAgent:
             if not os.path.exists(joern_bin):
                 raise FileNotFoundError("joern executable not found")
 
-        print(f"[*] 正在启动 Joern 交互并加载 CPG: {self.cpg_path} ...", flush=True)
+        log(f"[*] 正在启动 Joern 交互并加载 CPG: {self.cpg_path} ...")
         # 启动 Joern 控制台
         # -nocolors 去除 ANSI 控制符，便于正则匹配
         # 设置较大的 dimensions 避免 pexpect 截断过长行的 echo
@@ -32,7 +39,7 @@ class JoernAgent:
         proj_name = f"myproj_{int(time.time())}"
         self.child.sendline(f'importCpg("{self.cpg_path}", projectName="{proj_name}")')
         self.child.expect([r'joern>', r'scala>'], timeout=120)
-        print("[*] Joern 后台实例已就绪并且 CPG 加载完成!", flush=True)
+        log("[*] Joern 后台实例已就绪并且 CPG 加载完成!")
 
     def _send_command(self, cmd: str, timeout=30, target_name="") -> str:
         """
@@ -45,7 +52,10 @@ class JoernAgent:
         try:
             self.child.expect([r'joern>', r'scala>'], timeout=timeout)
         except pexpect.TIMEOUT:
-            print("[-] Joern command timed out!")
+            if self.emit_callback:
+                self.emit_callback("error", "[-] Joern command timed out!")
+            else:
+                print("[-] Joern command timed out!")
             return ""
             
         output = self.child.before

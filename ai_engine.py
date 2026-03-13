@@ -5,11 +5,16 @@ import re
 
 
 class SideChannelAI:
-    def __init__(self, api_key, base_url="https://api.deepseek.com", joern_agent=None):
+    def __init__(self, api_key, base_url="https://api.deepseek.com", joern_agent=None, emit_callback=None):
         self.client = openai.OpenAI(api_key=api_key, base_url=base_url)
         self.joern_agent = joern_agent
-        pass
+        self.emit_callback = emit_callback
 
+    def _emit(self, stage, message, data=None):
+        if self.emit_callback:
+            self.emit_callback(stage, message, data)
+        else:
+            print(message)
 
     def phase1_screening(self, readme_text, candidates):
         """阶段 2：结合项目背景初筛函数"""
@@ -38,7 +43,7 @@ class SideChannelAI:
         if not symbol_name or str(symbol_name).strip() == "" or str(symbol_name).strip() in ["\"\"", "''"]:
             return "输入的符号名称无效或为空。"
             
-        print(f"      [AI Agent] 正在调用 Joern 查询符号定义: {symbol_name} ...")
+        self._emit("info", f"      [AI Agent] 正在调用 Joern 查询符号定义: {symbol_name} ...")
         if not self.joern_agent:
             return "未启用 Joern Agent"
 
@@ -47,7 +52,7 @@ class SideChannelAI:
             if definition_text and "未能找到" not in definition_text:
                 return f"找到符号 {symbol_name} 的定义:\n{definition_text}"
         except Exception as e:
-            print(f"Joern 查询异常: {e}")
+            self._emit("error", f"Joern 查询异常: {e}")
             pass
 
         return f"未找到符号 {symbol_name} 的合适调用位置或定义。"
@@ -97,7 +102,9 @@ class SideChannelAI:
 
         # Agent 核心循环：支持多轮思考和工具调用
         max_turns = 5
-        for _ in range(max_turns):
+        self._emit("info", "      [AI Agent] 开始多轮思考循环")
+        for i in range(max_turns):
+            self._emit("agent_step", f"第 {i+1} 轮思考开始")
             response = self.client.chat.completions.create(
                 model="deepseek-chat",
                 messages=messages,
@@ -108,15 +115,17 @@ class SideChannelAI:
             # 如果 AI 决定不调用工具，直接给出结果
             if not msg.tool_calls:
                 content = msg.content
+                self._emit("agent_finish", "由于没有工具调用，得出结论:\n" + content[:500] + ("..." if len(content)>500 else ""))
                 try:
                     return json.loads(content[content.find("["):content.rfind("]")+1])
                 except Exception as e:
-                    print(f"JSON 解析失败: {e}\n原始内容: {content}")
+                    self._emit("error", f"JSON 解析失败: {e}\n原始内容: {content}")
                     return []
             
             # 如果 AI 调用了工具，执行工具并将结果返回给 AI
             messages.append(msg) # 记录 AI 的请求
             for tool_call in msg.tool_calls:
+                self._emit("tool_call", f"AI 决定调用工具: {tool_call.function.name} (参数: {tool_call.function.arguments})")
                 if tool_call.function.name == "lookup_symbol":
                     try:
                         args = json.loads(tool_call.function.arguments)
@@ -124,11 +133,14 @@ class SideChannelAI:
                         tool_result = self.lookup_symbol(symbol_name, functions_data)
                         
                         # 在此处添加打印和输入暂停点
-                        print(f"\n========== {symbol_name} 的查询结果 ==========\n{tool_result}\n============================================\n")
-                        input(">> 请查看输出结果，输入 n 并按回车继续...")
+                        self._emit("tool_result", f"========== {symbol_name} 的查询结果 ==========\n{tool_result}\n============================================")
+                        # 如果是控制台运行，可以保留输入，但如果是 API 运行，则跳过
+                        if not self.emit_callback:
+                            input(">> 请查看输出结果，输入 n 并按回车继续...")
                         
                     except Exception as e:
                         tool_result = f"工具调用失败: {str(e)}"
+                        self._emit("error", tool_result)
                     
                     messages.append({
                         "role": "tool",
