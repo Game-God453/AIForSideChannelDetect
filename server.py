@@ -28,7 +28,7 @@ def notification_callback(task_id, stage, message, data=None):
             "data": data
         })
 
-def run_analysis_task(task_id, project_dir, detectors=None):
+def run_analysis_task(task_id, project_dir, target_bin="", detectors=None):
     output_dir = os.path.join(OUTPUT_DIR, task_id)
     os.makedirs(output_dir, exist_ok=True)
     
@@ -41,7 +41,7 @@ def run_analysis_task(task_id, project_dir, detectors=None):
         orchestrator.run_analysis(
             project_dir=project_dir,
             output_dir=output_dir,
-            target_bin="",
+            target_bin=target_bin,
             api_key=os.environ.get("DEEPSEEK_API_KEY", "sk-29887bdee44541e9a8ec03f2f2df5106"),
             detectors=detectors,
             force_recompile=True,
@@ -68,6 +68,7 @@ def upload_project():
     if file.filename == '':
         return jsonify({"error": "No selected file"}), 400
 
+    target_bin = request.form.get("target_bin", "")
     detectors_str = request.form.get("detectors", "")
     detectors = [d.strip() for d in detectors_str.split(',')] if detectors_str else None
 
@@ -95,7 +96,7 @@ def upload_project():
 
     # Start task
     task_queues[task_id] = queue.Queue()
-    thread = threading.Thread(target=run_analysis_task, args=(task_id, project_dir, detectors))
+    thread = threading.Thread(target=run_analysis_task, args=(task_id, project_dir, target_bin, detectors))
     thread.daemon = True
     thread.start()
 
