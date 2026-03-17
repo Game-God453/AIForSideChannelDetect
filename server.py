@@ -7,7 +7,7 @@ import time
 import json
 from flask import Flask, request, jsonify, Response
 from flask_cors import CORS
-import orchestrator
+from core import orchestrator
 
 app = Flask(__name__)
 CORS(app)
@@ -37,7 +37,6 @@ def run_analysis_task(task_id, project_dir, target_bin="", detectors=None):
 
     try:
         emit("start", "开始分析任务", {"project_name": os.path.basename(project_dir)})
-        # Note: We need to modify orchestrator to accept the emit callback
         orchestrator.run_analysis(
             project_dir=project_dir,
             output_dir=output_dir,
@@ -52,13 +51,17 @@ def run_analysis_task(task_id, project_dir, target_bin="", detectors=None):
         emit("error", f"分析失败: {str(e)}")
     finally:
         # Send a sentinel value to indicate completion
-        if task_id in task_queues:
-            import shutil
-        # 任务结束后清理上传的源码解压文件和目录
+        import shutil
         task_upload_dir = os.path.join(UPLOAD_DIR, task_id)
         if os.path.exists(task_upload_dir):
             shutil.rmtree(task_upload_dir, ignore_errors=True)
+            
+        if task_id in task_queues:
             task_queues[task_id].put("DONE")
+
+@app.route("/", methods=["GET"])
+def index():
+    return "<h1>Hello! Side-Channel Analysis Backend is running!</h1><p>The connection is successful from your device.</p>"
 
 @app.route('/upload', methods=['POST'])
 def upload_project():
