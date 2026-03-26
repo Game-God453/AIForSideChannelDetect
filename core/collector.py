@@ -45,7 +45,7 @@ def run_detectors(bc_file, active_patterns=None, emit_callback=None):
     
     for d_name in detectors_to_run:
         try:
-            module_name = f"core.detectors.{d_name}"
+            module_name = f"detectors.{d_name}"
             detector_mod = importlib.import_module(module_name)
             if hasattr(detector_mod, "get_function_candidates"):
                 log(f"[*] 正在运行检测器: {d_name} ...")

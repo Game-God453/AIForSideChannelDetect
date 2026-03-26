@@ -16,6 +16,61 @@ class SideChannelAI:
         else:
             print(message)
 
+    def _parse_json_array(self, content):
+        if not content:
+            return []
+        start = content.find("[")
+        end = content.rfind("]")
+        if start == -1 or end == -1 or end < start:
+            return []
+        return json.loads(content[start:end + 1])
+
+    def _normalize_attack_label(self, label):
+        text = (label or "").strip().lower()
+        text = re.sub(r"[\s\-_+/]+", "", text)
+        return text
+
+    def _canonicalize_attack_type(self, raw_attack_type, allowed_attack_types):
+        text = (raw_attack_type or "").strip()
+        if not text:
+            return "无"
+
+        none_tokens = {"无", "none", "no", "n/a", "na"}
+        if text.lower() in none_tokens:
+            return "无"
+
+        normalized = self._normalize_attack_label(text)
+        for allowed in (allowed_attack_types or []):
+            if normalized == self._normalize_attack_label(allowed):
+                return allowed
+        return "无"
+
+    def _sanitize_audit_results(self, reports, allowed_attack_types):
+        sanitized = []
+        for item in reports or []:
+            if not isinstance(item, dict):
+                continue
+            raw_attack = item.get("attack_type", "")
+            normalized_attack = self._canonicalize_attack_type(raw_attack, allowed_attack_types)
+            reason = item.get("reason", "无") or "无"
+            leaked_info = item.get("leaked_info", "无") or "无"
+            if normalized_attack == "无":
+                leaked_info = "无"
+                raw_lower = str(raw_attack).strip().lower()
+                if raw_lower and raw_lower not in {"无", "none", "no", "n/a", "na"}:
+                    if reason == "无":
+                        reason = "模型输出的漏洞类型不在本次检测白名单中，按“无”处理。"
+                    else:
+                        reason += "（漏洞类型不在本次检测白名单中，已按“无”处理）"
+
+            sanitized.append({
+                "func_name": item.get("func_name", "Unknown"),
+                "attack_type": normalized_attack,
+                "reason": reason,
+                "leaked_info": leaked_info
+            })
+        return sanitized
+
     def phase1_screening(self, readme_text, candidates):
         """阶段 2：结合项目背景初筛函数"""
         prompt = f"""
@@ -57,10 +112,18 @@ class SideChannelAI:
 
         return f"未找到符号 {symbol_name} 的合适调用位置或定义。"
 
-    def phase2_batch_deep_audit(self, functions_data, src_dir):
+    def phase2_batch_deep_audit(self, functions_data, src_dir, allowed_attack_types=None):
         """阶段 3：带有符号追踪工具的 AI Agent 深度分析侧信道漏洞"""
+        allowed_attack_types = allowed_attack_types or []
+        allowed_text = "、".join(allowed_attack_types) if allowed_attack_types else "未指定"
+        allowed_with_none = allowed_attack_types + ["无"] if allowed_attack_types else ["无"]
         prompt = f"""
         请深度分析以下函数的源码。这些函数已被证实底层存在逻辑分支执行时间/计算量不平衡。
+
+        # 本次检测攻击类型白名单:
+        {allowed_text}
+        你必须严格在白名单中选择攻击类型；若无法确认或不匹配，必须输出 "无"。
+        禁止输出白名单之外的类型（例如未在白名单中的 Timing Attack、Cache-based 等）。
         
         # 待审计函数列表:
         {json.dumps(functions_data, indent=2)}
@@ -70,7 +133,7 @@ class SideChannelAI:
         2. 【重点】遇到不清楚的结构体或宏,如果会影响判断，可以调用工具 `lookup_symbol` 去查询它在项目中的源代码定义，不要自己猜测！
         3. 请最终严格以 JSON 数组格式返回结果，每个元素包含以下字段：
         - "func_name": 函数名
-        - "attack_type": 可能受到的侧信道攻击类型（如 Flush+Reload, Prime+Probe 等，如果没有则填 "无"）
+        - "attack_type": 只能从 {allowed_with_none} 中选择
         - "reason": 理由（请结合你查询到的符号定义，给出确切因为什么字段或宏导致的物理泄露）
         - "leaked_info": 泄露的信息是什么（如 密钥、签名状态、私钥成员等，如果没有则填 "无"）
         
@@ -117,7 +180,8 @@ class SideChannelAI:
                 content = msg.content
                 self._emit("agent_finish", "由于没有工具调用，得出结论:\n" + content[:500] + ("..." if len(content)>500 else ""))
                 try:
-                    return json.loads(content[content.find("["):content.rfind("]")+1])
+                    reports = self._parse_json_array(content)
+                    return self._sanitize_audit_results(reports, allowed_attack_types)
                 except Exception as e:
                     self._emit("error", f"JSON 解析失败: {e}\n原始内容: {content}")
                     return []
@@ -153,7 +217,8 @@ class SideChannelAI:
         )
         content = response.choices[0].message.content
         try:
-            return json.loads(content[content.find("["):content.rfind("]")+1])
+            reports = self._parse_json_array(content)
+            return self._sanitize_audit_results(reports, allowed_attack_types)
         except Exception as e:
             print(f"JSON 解析失败: {e}\n原始内容: {content}")
             return []

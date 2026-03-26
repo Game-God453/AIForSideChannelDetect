@@ -4,8 +4,9 @@ import glob
 import subprocess
 import argparse
 import sys
-from core.collector import run_detectors
-from core.ai_engine import SideChannelAI
+from collector import run_detectors, get_available_detectors
+from ai_engine import SideChannelAI
+
 
 def extract_function_body(func_name, content):
     """从文件内容中提取指定函数的完整代码"""
@@ -64,6 +65,17 @@ def find_func_source(func_name, src_dir):
 
 def default_emit(stage, message, data=None):
     print(f"[{stage}] {message}")
+
+
+def resolve_allowed_attack_types(selected_detectors):
+    # 约定：检测模板名即漏洞类型名
+    detectors_to_use = selected_detectors or get_available_detectors()
+    allowed = []
+    for det in detectors_to_use:
+        det_name = str(det).strip()
+        if det_name and det_name not in allowed:
+            allowed.append(det_name)
+    return allowed
 
 def preprocess_project(project_dir, output_dir, target_bin, emit_callback=default_emit):
     """调用 shell 脚本对项目进行全量预处理（编译、提取bc、生成cpg）"""
@@ -253,7 +265,7 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
 
     agent = None
     if os.path.exists(cpg_file):
-        from core.joern_lookup_tool import JoernAgent
+        from joern_lookup_tool import JoernAgent
         emit_callback("info", f"[*] 发现 CPG 文件: {os.path.basename(cpg_file)}，正在启动 Joern 后台 Agent...")
         try:
             # 引入了 src_dir 作为第二个参数
@@ -270,8 +282,11 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
     # 2. 静态检测粗筛
     emit_callback("phase_2", "\n[>>> 阶段 2: 静态初步分析]")
     candidates = run_detectors(bc_file, active_patterns=detectors, emit_callback=emit_callback)
+    allowed_attack_types = resolve_allowed_attack_types(detectors)
     emit_callback("info", "[*] 正在通过源码快速恢复函数参数原名...")
     candidates = enrich_candidates_with_source_args(candidates, bc_file, project_dir, emit_callback)
+    if allowed_attack_types:
+        emit_callback("info", f"[*] 本次审计攻击类型白名单: {', '.join(allowed_attack_types)}")
     emit_callback("info", f"[+] 发现 {len(candidates)} 个具有侧信道漏洞特征的候选函数。")
     if not candidates:
         emit_callback("info", "[+] 目标项目中未发现明显失衡漏洞特征程序，安全。")
@@ -304,6 +319,20 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
 
     # 4. AI 深度审计
     emit_callback("phase_4", "\n[>>> 阶段 4: 带有 Joern AST 工具链的深度推理审计]")
+    func_hints = {}
+    for cand in candidates:
+        fn = cand.get("name")
+        if not fn:
+            continue
+        if fn not in func_hints:
+            func_hints[fn] = {"attack_types": [], "patterns": []}
+        attack_type = str(cand.get("detector", "")).strip()
+        if attack_type and attack_type not in func_hints[fn]["attack_types"]:
+            func_hints[fn]["attack_types"].append(attack_type)
+        pat = cand.get("pattern")
+        if pat and pat not in func_hints[fn]["patterns"]:
+            func_hints[fn]["patterns"].append(pat)
+
     report_path = os.path.join(output_dir, "ai_audit_report.txt")
     batch_size = 5
     with open(report_path, "w", encoding="utf-8") as f_out:
@@ -317,10 +346,15 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
                 functions_data.append({
                     "func_name": func_name,
                     "file_path": file_path,
-                    "source_code": source[:8000] if source != "未找到源码" else source
+                    "source_code": source[:8000] if source != "未找到源码" else source,
+                    "detector_hints": func_hints.get(func_name, {})
                 })
                 
-            reports = ai.phase2_batch_deep_audit(functions_data, project_dir)
+            reports = ai.phase2_batch_deep_audit(
+                functions_data,
+                project_dir,
+                allowed_attack_types=allowed_attack_types
+            )
             emit_callback("audit_reports", "审计结果", data=reports)
             
             for report in reports:
