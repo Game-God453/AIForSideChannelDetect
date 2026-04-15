@@ -4,8 +4,13 @@ import glob
 import subprocess
 import argparse
 import sys
-from collector import run_detectors, get_available_detectors
-from ai_engine import SideChannelAI
+try:
+    from .collector import run_detectors, get_available_detectors
+    from .ai_engine import SideChannelAI
+except ImportError:
+    # Fallback for running this file directly in non-package mode.
+    from collector import run_detectors, get_available_detectors
+    from ai_engine import SideChannelAI
 
 
 def extract_function_body(func_name, content):
@@ -265,7 +270,10 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
 
     agent = None
     if os.path.exists(cpg_file):
-        from joern_lookup_tool import JoernAgent
+        try:
+            from .joern_lookup_tool import JoernAgent
+        except ImportError:
+            from joern_lookup_tool import JoernAgent
         emit_callback("info", f"[*] 发现 CPG 文件: {os.path.basename(cpg_file)}，正在启动 Joern 后台 Agent...")
         try:
             # 引入了 src_dir 作为第二个参数
