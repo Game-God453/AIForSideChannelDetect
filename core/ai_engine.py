@@ -45,13 +45,37 @@ class SideChannelAI:
                 return allowed
         return "无"
 
-    def _sanitize_audit_results(self, reports, allowed_attack_types):
+    def _build_function_allowed_attack_map(self, functions_data, allowed_attack_types):
+        func_allowed_map = {}
+        for item in functions_data or []:
+            if not isinstance(item, dict):
+                continue
+            func_name = item.get("func_name")
+            if not func_name:
+                continue
+            hints = item.get("detector_hints", {}) or {}
+            attack_types = hints.get("attack_types", []) or []
+            scoped = []
+            for attack in attack_types:
+                canonical = self._canonicalize_attack_type(attack, allowed_attack_types)
+                if canonical != "无" and canonical not in scoped:
+                    scoped.append(canonical)
+            func_allowed_map[func_name] = scoped
+        return func_allowed_map
+
+    def _sanitize_audit_results(self, reports, allowed_attack_types, function_allowed_map=None):
+        function_allowed_map = function_allowed_map or {}
         sanitized = []
         for item in reports or []:
             if not isinstance(item, dict):
                 continue
+            func_name = item.get("func_name", "Unknown")
+            func_allowed = function_allowed_map.get(func_name)
+            if func_allowed is None:
+                # 未匹配到函数名时保持全局白名单兜底，但后续 reason 会提示。
+                func_allowed = allowed_attack_types or []
             raw_attack = item.get("attack_type", "")
-            normalized_attack = self._canonicalize_attack_type(raw_attack, allowed_attack_types)
+            normalized_attack = self._canonicalize_attack_type(raw_attack, func_allowed)
             reason = item.get("reason", "无") or "无"
             leaked_info = item.get("leaked_info", "无") or "无"
             if normalized_attack == "无":
@@ -59,12 +83,14 @@ class SideChannelAI:
                 raw_lower = str(raw_attack).strip().lower()
                 if raw_lower and raw_lower not in {"无", "none", "no", "n/a", "na"}:
                     if reason == "无":
-                        reason = "模型输出的漏洞类型不在本次检测白名单中，按“无”处理。"
+                        reason = "模型输出的漏洞类型不在该函数命中的静态模板范围内，按“无”处理。"
                     else:
-                        reason += "（漏洞类型不在本次检测白名单中，已按“无”处理）"
+                        reason += "（漏洞类型不在该函数命中的静态模板范围内，已按“无”处理）"
+            elif func_name not in function_allowed_map:
+                reason += "（未命中函数级模板映射，按全局白名单校验）"
 
             sanitized.append({
-                "func_name": item.get("func_name", "Unknown"),
+                "func_name": func_name,
                 "attack_type": normalized_attack,
                 "reason": reason,
                 "leaked_info": leaked_info
@@ -117,10 +143,11 @@ class SideChannelAI:
         allowed_attack_types = allowed_attack_types or []
         allowed_text = "、".join(allowed_attack_types) if allowed_attack_types else "未指定"
         allowed_with_none = allowed_attack_types + ["无"] if allowed_attack_types else ["无"]
+        function_allowed_map = self._build_function_allowed_attack_map(functions_data, allowed_attack_types)
         prompt = f"""
         请深度分析以下函数的源码。这些函数已被证实底层存在逻辑分支执行时间/计算量不平衡。
 
-        # 本次检测攻击类型白名单:
+        # 本次全局攻击类型白名单:
         {allowed_text}
         你必须严格在白名单中选择攻击类型；若无法确认或不匹配，必须输出 "无"。
         禁止输出白名单之外的类型（例如未在白名单中的 Timing Attack、Cache-based 等）。
@@ -128,12 +155,27 @@ class SideChannelAI:
         # 待审计函数列表:
         {json.dumps(functions_data, indent=2)}
 
+        # 函数级模板约束（最重要，必须遵守）:
+        - 每个函数都带有 detector_hints.attack_types，它表示静态检测已命中的漏洞模板。
+        - 你只能在该函数命中的模板里给出 attack_type；如果你推理出其他类型，也必须输出 "无"。
+        - 如果 detector_hints.attack_types 为空，也必须输出 "无"。
+        - 绝不允许“函数命中模板=A，但输出类型=B”的前后不一致结论。
+
+        # 模板判定规则（兼容静态模板设计）:
+        1) spectre_v2:
+           - 重点看间接调用/间接分支（函数指针、虚函数分发、indirectbr、内联汇编间接跳转）造成的可投机执行路径。
+           - 若没有该类触发链，不应判为 spectre_v2。
+        2) spectre_v4:
+           - 重点看 Store Buffer 导致的旧值读取：Store -> 紧邻的 Load -> 依赖该值的地址计算/访存。
+           - 必须考虑寄存器免疫（register asm 强制寄存器不走内存）与时间窗口（间隔过长则旧值消散）。
+           - 对索引掩码不能直接当作安全结论，需按旧值路径推演是否仍可形成泄露闭环。
+
         # 审计要求:
         1. 对于每个函数，请判断其是否受秘密数据控制，以及可能受到的侧信道攻击。
         2. 【重点】遇到不清楚的结构体或宏,如果会影响判断，可以调用工具 `lookup_symbol` 去查询它在项目中的源代码定义，不要自己猜测！
         3. 请最终严格以 JSON 数组格式返回结果，每个元素包含以下字段：
         - "func_name": 函数名
-        - "attack_type": 只能从 {allowed_with_none} 中选择
+        - "attack_type": 只能从该函数的 detector_hints.attack_types 或 "无" 中选择（全局上界为 {allowed_with_none}）
         - "reason": 理由（请结合你查询到的符号定义，给出确切因为什么字段或宏导致的物理泄露）
         - "leaked_info": 泄露的信息是什么（如 密钥、签名状态、私钥成员等，如果没有则填 "无"）
         
@@ -181,7 +223,7 @@ class SideChannelAI:
                 self._emit("agent_finish", "由于没有工具调用，得出结论:\n" + content[:500] + ("..." if len(content)>500 else ""))
                 try:
                     reports = self._parse_json_array(content)
-                    return self._sanitize_audit_results(reports, allowed_attack_types)
+                    return self._sanitize_audit_results(reports, allowed_attack_types, function_allowed_map)
                 except Exception as e:
                     self._emit("error", f"JSON 解析失败: {e}\n原始内容: {content}")
                     return []
@@ -218,7 +260,7 @@ class SideChannelAI:
         content = response.choices[0].message.content
         try:
             reports = self._parse_json_array(content)
-            return self._sanitize_audit_results(reports, allowed_attack_types)
+            return self._sanitize_audit_results(reports, allowed_attack_types, function_allowed_map)
         except Exception as e:
             print(f"JSON 解析失败: {e}\n原始内容: {content}")
             return []

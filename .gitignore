@@ -32,3 +32,7 @@ idea/
 analysis_out/
 workspace/
 joern-cli.tar.gz
+.codex
+.venv/
+docs/
+mock_frontend.zip
