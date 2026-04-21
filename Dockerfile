@@ -10,6 +10,9 @@ RUN sed -i 's/deb.debian.org/mirrors.tuna.tsinghua.edu.cn/g' /etc/apt/sources.li
 # 更新 apt 源并安装所有所需的系统依赖
 RUN apt-get update && apt-get install -y \
     build-essential \
+    gcc-multilib \
+    g++-multilib \
+    libc6-dev-i386 \
     cmake \
     clang \
     llvm \

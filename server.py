@@ -28,7 +28,7 @@ def notification_callback(task_id, stage, message, data=None):
             "data": data
         })
 
-def run_analysis_task(task_id, project_dir, target_bin="", detectors=None):
+def run_analysis_task(task_id, project_dir, target_bin="", detectors=None, enable_phase3_screening=True, phase3_focus_leak_types=None):
     output_dir = os.path.join(OUTPUT_DIR, task_id)
     os.makedirs(output_dir, exist_ok=True)
     
@@ -44,6 +44,8 @@ def run_analysis_task(task_id, project_dir, target_bin="", detectors=None):
             api_key=os.environ.get("DEEPSEEK_API_KEY", "sk-29887bdee44541e9a8ec03f2f2df5106"),
             detectors=detectors,
             force_recompile=True,
+            enable_phase3_screening=enable_phase3_screening,
+            phase3_focus_leak_types=phase3_focus_leak_types,
             emit_callback=emit
         )
         emit("complete", "分析任务完成")
@@ -74,6 +76,10 @@ def upload_project():
     target_bin = request.form.get("target_bin", "")
     detectors_str = request.form.get("detectors", "")
     detectors = [d.strip() for d in detectors_str.split(',')] if detectors_str else None
+    enable_phase3_raw = str(request.form.get("enable_phase3_screening", "true")).strip().lower()
+    enable_phase3_screening = enable_phase3_raw not in ("0", "false", "no", "off")
+    phase3_focus_raw = str(request.form.get("phase3_focus_leak_types", "")).strip()
+    phase3_focus_leak_types = [x.strip() for x in phase3_focus_raw.split(",") if x.strip()]
 
     task_id = str(uuid.uuid4())
     task_dir = os.path.join(UPLOAD_DIR, task_id)
@@ -99,7 +105,7 @@ def upload_project():
 
     # Start task
     task_queues[task_id] = queue.Queue()
-    thread = threading.Thread(target=run_analysis_task, args=(task_id, project_dir, target_bin, detectors))
+    thread = threading.Thread(target=run_analysis_task, args=(task_id, project_dir, target_bin, detectors, enable_phase3_screening, phase3_focus_leak_types))
     thread.daemon = True
     thread.start()
 

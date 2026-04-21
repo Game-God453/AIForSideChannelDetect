@@ -239,7 +239,7 @@ def enrich_candidates_with_source_args(candidates, bc_file, src_dir, emit_callba
 
     return candidates
 
-def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_key=None, detectors=None, force_recompile=False, emit_callback=default_emit):
+def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_key=None, detectors=None, force_recompile=False, enable_phase3_screening=True, phase3_focus_leak_types=None, emit_callback=default_emit):
     if not api_key:
         api_key = os.environ.get("DEEPSEEK_API_KEY", "sk-29887bdee44541e9a8ec03f2f2df5106")
         
@@ -315,15 +315,30 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
         if readme:
             break
 
-    # 3. AI 初筛
-    emit_callback("phase_3", "\n[>>> 阶段 3: AI 语义提取与初筛]")
-    shortlist = ai.phase1_screening(readme, candidates)
-    emit_callback("info", f"[+] AI 根据业务上下文锁定 {len(shortlist)} 个高危密码学/敏感业务函数")
-    emit_callback("shortlist", "高危业务函数", data=shortlist)
+    # 3. AI 初筛（可选）
+    if enable_phase3_screening:
+        emit_callback("phase_3", "\n[>>> 阶段 3: AI 语义提取与初筛]")
+        focus_leak_types = [str(x).strip() for x in (phase3_focus_leak_types or []) if str(x).strip()]
+        if focus_leak_types:
+            emit_callback("info", f"[*] 阶段3已加载用户补充关注泄密类型: {', '.join(focus_leak_types)}")
+        shortlist = ai.phase1_screening(readme, candidates, focus_leak_types=focus_leak_types)
+        emit_callback("info", f"[+] AI 根据业务上下文锁定 {len(shortlist)} 个高危密码学/敏感业务函数")
+        emit_callback("shortlist", "高危业务函数", data=shortlist)
 
-    if not shortlist:
-        emit_callback("info", "[+] 经过 AI 筛选，所有候选函数均不涉及核心敏感资产。")
-        return
+        if not shortlist:
+            emit_callback("info", "[+] 经过 AI 筛选，所有候选函数均不涉及核心敏感资产。")
+            return
+    else:
+        emit_callback("phase_3", "\n[>>> 阶段 3: 已跳过 AI 语义初筛（按配置禁用）]")
+        shortlist = []
+        seen_names = set()
+        for cand in candidates:
+            fn = cand.get("name")
+            if fn and fn not in seen_names:
+                seen_names.add(fn)
+                shortlist.append(fn)
+        emit_callback("info", f"[*] 已禁用阶段 3，直接进入深度审计（函数数: {len(shortlist)}）")
+        emit_callback("shortlist", "高危业务函数", data=shortlist)
 
     # 4. AI 深度审计
     emit_callback("phase_4", "\n[>>> 阶段 4: 带有 Joern AST 工具链的深度推理审计]")
@@ -395,17 +410,23 @@ def main():
     parser.add_argument("-o", "--output-dir", required=False, default="./analysis_out", help="中间文件（bc, cpg, 报告）输出目录")
     parser.add_argument("-b", "--target-bin", required=False, default="", help="目标二进制文件名 (如果不指定则自动寻找最大可执行文件)")
     parser.add_argument("-k", "--api-key", required=False, help="DeepSeek API Key (可覆盖内置Key或环境变量)")
-    parser.add_argument("-d", "--detectors", nargs="+", default=None, help="指定要运行的检测器模块名列表 (如 flush_reload_branch prime_probe_array)，默认全部")
+    parser.add_argument("-d", "--detectors", nargs="+", default=None, help="指定要运行的检测器模块名列表 (如 spectre_v1 spectre_v2 spectre_v4 flush_reload_branch prime_probe_array)，默认全部")
     parser.add_argument("-f", "--force-recompile", action="store_true", help="强制重新编译项目")
+    parser.add_argument("--disable-phase3", action="store_true", help="禁用阶段3（AI语义初筛），直接对静态候选集合执行深度审计")
+    parser.add_argument("--phase3-focus-leaks", default="", help="阶段3用户补充关注的泄密类型，使用英文逗号分隔（如 密钥泄漏,算法泄漏）")
     args = parser.parse_args()
     
+    phase3_focus_leak_types = [x.strip() for x in str(args.phase3_focus_leaks).split(",") if x.strip()]
+
     run_analysis(
         project_dir=os.path.abspath(args.project_dir),
         output_dir=os.path.abspath(args.output_dir),
         target_bin=args.target_bin,
         api_key=args.api_key,
         detectors=args.detectors,
-        force_recompile=args.force_recompile
+        force_recompile=args.force_recompile,
+        enable_phase3_screening=not args.disable_phase3,
+        phase3_focus_leak_types=phase3_focus_leak_types
     )
 
 if __name__ == "__main__":

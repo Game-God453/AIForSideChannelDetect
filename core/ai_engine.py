@@ -19,11 +19,38 @@ class SideChannelAI:
     def _parse_json_array(self, content):
         if not content:
             return []
+        # 1) 优先解析 markdown 代码块中的 JSON 数组
+        fence_matches = re.findall(r"```(?:json)?\s*(\[[\s\S]*?\])\s*```", content, flags=re.IGNORECASE)
+        for block in fence_matches:
+            try:
+                parsed = json.loads(block)
+                if isinstance(parsed, list):
+                    return parsed
+            except Exception:
+                pass
+
+        # 2) 尝试在全文中定位任意可解析的 JSON 数组起点（避免被 publicarray[idx] 干扰）
+        decoder = json.JSONDecoder()
+        for i, ch in enumerate(content):
+            if ch != "[":
+                continue
+            try:
+                parsed, _ = decoder.raw_decode(content[i:])
+                if isinstance(parsed, list):
+                    return parsed
+            except Exception:
+                continue
+
+        # 3) 兜底：兼容旧行为
         start = content.find("[")
         end = content.rfind("]")
         if start == -1 or end == -1 or end < start:
             return []
-        return json.loads(content[start:end + 1])
+        try:
+            parsed = json.loads(content[start:end + 1])
+            return parsed if isinstance(parsed, list) else []
+        except Exception:
+            return []
 
     def _normalize_attack_label(self, label):
         text = (label or "").strip().lower()
@@ -97,14 +124,32 @@ class SideChannelAI:
             })
         return sanitized
 
-    def phase1_screening(self, readme_text, candidates):
+    def phase1_screening(self, readme_text, candidates, focus_leak_types=None):
         """阶段 2：结合项目背景初筛函数"""
+        focus_leak_types = [str(x).strip() for x in (focus_leak_types or []) if str(x).strip()]
+        if focus_leak_types:
+            focus_hint = "、".join(focus_leak_types)
+            user_focus_block = f"""
+        # 用户补充关注的泄密类型:
+        {focus_hint}
+        说明：
+        - 这是对默认敏感资产范围（密钥、Token、隐私、核心算法等）的补充关注，不是替代。
+        - 在默认规则基础上，请优先保留与这些类型相关的函数。
+            """
+        else:
+            user_focus_block = """
+        # 用户补充关注的泄密类型:
+        未提供（按默认敏感资产规则执行）
+            """
+
         prompt = f"""
         # 项目背景 (README):
         {readme_text[:2000]}
 
         # 待审计函数列表 (由静态扫描发现存在执行流失衡):
         {json.dumps(candidates, indent=2)}
+
+        {user_focus_block}
 
         # 任务:
         请基于项目背景，筛选出最可能处理敏感数据（如密钥、Token、隐私、核心算法）的函数。
@@ -162,10 +207,14 @@ class SideChannelAI:
         - 绝不允许“函数命中模板=A，但输出类型=B”的前后不一致结论。
 
         # 模板判定规则（兼容静态模板设计）:
-        1) spectre_v2:
+        1) spectre_v1:
+           - 重点看条件分支（边界检查/条件检查）后的投机执行窗口。
+           - 若出现“参数可控数据进入地址计算/访存”或“秘密相关数据进入分支条件”的组合，应优先判为 spectre_v1。
+           - 仅有 select/cmov 风格且无条件分支时，不应轻易判为 spectre_v1。
+        2) spectre_v2:
            - 重点看间接调用/间接分支（函数指针、虚函数分发、indirectbr、内联汇编间接跳转）造成的可投机执行路径。
            - 若没有该类触发链，不应判为 spectre_v2。
-        2) spectre_v4:
+        3) spectre_v4:
            - 重点看 Store Buffer 导致的旧值读取：Store -> 紧邻的 Load -> 依赖该值的地址计算/访存。
            - 必须考虑寄存器免疫（register asm 强制寄存器不走内存）与时间窗口（间隔过长则旧值消散）。
            - 对索引掩码不能直接当作安全结论，需按旧值路径推演是否仍可形成泄露闭环。
@@ -223,10 +272,30 @@ class SideChannelAI:
                 self._emit("agent_finish", "由于没有工具调用，得出结论:\n" + content[:500] + ("..." if len(content)>500 else ""))
                 try:
                     reports = self._parse_json_array(content)
+                    if not reports:
+                        raise ValueError("模型未返回可解析的 JSON 数组")
                     return self._sanitize_audit_results(reports, allowed_attack_types, function_allowed_map)
                 except Exception as e:
-                    self._emit("error", f"JSON 解析失败: {e}\n原始内容: {content}")
-                    return []
+                    self._emit("warning", f"JSON 解析失败，尝试进行一次强制 JSON 纠偏: {e}")
+                    messages.append({"role": "assistant", "content": content or ""})
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            "请仅输出严格合法的 JSON 数组，不要任何解释文字、不要 markdown 代码块。"
+                            "数组元素字段必须为 func_name/attack_type/reason/leaked_info。"
+                        ),
+                    })
+                    retry = self.client.chat.completions.create(
+                        model="deepseek-chat",
+                        messages=messages
+                    )
+                    retry_content = retry.choices[0].message.content
+                    try:
+                        retry_reports = self._parse_json_array(retry_content)
+                        return self._sanitize_audit_results(retry_reports, allowed_attack_types, function_allowed_map)
+                    except Exception as e2:
+                        self._emit("error", f"JSON 二次纠偏仍失败: {e2}\n原始内容: {retry_content}")
+                        return []
             
             # 如果 AI 调用了工具，执行工具并将结果返回给 AI
             messages.append(msg) # 记录 AI 的请求

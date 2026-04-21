@@ -28,8 +28,18 @@ mkdir -p "$OUTPUT_DIR"
 cd "$PROJECT_DIR" || exit
 
 # 3. 清理与构建
+MAKEFILE_OPT=""
 if [ -f "./Makefile" ]; then
-    make clean &> /dev/null
+    MAKEFILE_OPT=""
+elif [ -f "./makefile" ]; then
+    MAKEFILE_OPT="-f ./makefile"
+elif [ -f "./Makefile.txt" ]; then
+    # 兼容仅提供 Makefile.txt 的测试样例目录，不改动原文件。
+    MAKEFILE_OPT="-f ./Makefile.txt"
+fi
+
+if [ -n "$MAKEFILE_OPT" ]; then
+    make $MAKEFILE_OPT clean &> /dev/null
 fi
 
 if [ -f "./configure" ]; then
@@ -44,7 +54,9 @@ elif [ -f "./CMakeLists.txt" ]; then
 fi
 
 echo "[*] 开始编译..."
-make CC="$CC" CXX="$CXX" LDCMD="$CC" -j$(nproc) || make CC="$CC" CXX="$CXX" LDCMD="$CC" build_apps || make CC="$CC" CXX="$CXX" LDCMD="$CC" -j1
+make $MAKEFILE_OPT CC="$CC" CXX="$CXX" LDCMD="$CC" -j$(nproc) || \
+make $MAKEFILE_OPT CC="$CC" CXX="$CXX" LDCMD="$CC" build_apps || \
+make $MAKEFILE_OPT CC="$CC" CXX="$CXX" LDCMD="$CC" -j1
 
 # 4. 提取 Bitcode
 if [ -n "$TARGET_BIN" ]; then
@@ -64,9 +76,9 @@ fi
 # 5. 生成 Joern CPG
 echo "[*] 开始生成 Joern CPG..."
 if command -v joern-parse &> /dev/null; then
-    joern-parse "$PROJECT_DIR" -o "$OUTPUT_DIR/cpg.bin"
+    joern-parse "$PROJECT_DIR" --language newc -o "$OUTPUT_DIR/cpg.bin"
 elif [ -f "$HOME/bin/joern/joern-cli/joern-parse" ]; then
-    "$HOME/bin/joern/joern-cli/joern-parse" "$PROJECT_DIR" -o "$OUTPUT_DIR/cpg.bin"
+    "$HOME/bin/joern/joern-cli/joern-parse" "$PROJECT_DIR" --language newc -o "$OUTPUT_DIR/cpg.bin"
 else
     echo "[-] 警告：未找到 joern-parse。"
 fi

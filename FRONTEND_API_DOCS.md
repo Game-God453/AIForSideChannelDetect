@@ -18,7 +18,9 @@
 | :--- | :--- | :--- | :--- |
 | `file` | File | **是** | 待测项目的 ZIP 压缩包 (标准 `.zip` 格式)。后端将自动在一级目录检索可配置及重编译的构建文件。 |
 | `target_bin` | String | 否 | 指定用于提取位代码的目标二进制文件名 (如 `gpg`)。如果不传或为空，后端会自动寻找编译产物中体积最大的二进制文件进行分析。 |
-| `detectors` | String | 否 | 指定运行的检测器。可选值有 `"flush_reload_branch"`, `"prime_probe_array"`。如需同时使用多个，请用**英文逗号**隔开。若**不传此参数或传入空字符串**，则后端默认开启全部检测。 |
+| `detectors` | String | 否 | 指定运行的检测器。可选值有 `"spectre_v1"`, `"spectre_v2"`, `"spectre_v4"`, `"flush_reload_branch"`, `"prime_probe_array"`。如需同时使用多个，请用**英文逗号**隔开。若**不传此参数或传入空字符串**，则后端默认开启全部检测。 |
+| `enable_phase3_screening` | String/Boolean | 否 | 是否启用阶段 3（AI 语义初筛）。默认 `true`。传 `false`（或 `0/no/off`）时跳过阶段 3，直接将阶段 2 的候选函数送入阶段 4 深度审计。建议前端用开关按钮控制此参数。 |
+| `phase3_focus_leak_types` | String | 否 | 阶段 3 的用户补充关注泄密类型，使用**英文逗号**分隔（如 `密钥泄漏,算法泄漏,身份令牌泄漏`）。该字段仅在 `enable_phase3_screening=true` 时生效；若不传或为空，则沿用阶段 3 默认关注范围。 |
 
 ### 返回响应
 
