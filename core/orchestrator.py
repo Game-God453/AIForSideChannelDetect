@@ -410,7 +410,7 @@ def main():
     parser.add_argument("-o", "--output-dir", required=False, default="./analysis_out", help="中间文件（bc, cpg, 报告）输出目录")
     parser.add_argument("-b", "--target-bin", required=False, default="", help="目标二进制文件名 (如果不指定则自动寻找最大可执行文件)")
     parser.add_argument("-k", "--api-key", required=False, help="DeepSeek API Key (可覆盖内置Key或环境变量)")
-    parser.add_argument("-d", "--detectors", nargs="+", default=None, help="指定要运行的检测器模块名列表 (如 spectre_v1 spectre_v2 spectre_v4 flush_reload_branch prime_probe_array)，默认全部")
+    parser.add_argument("-d", "--detectors", nargs="+", default=None, help="指定要运行的检测器模块名列表 (如 spectre_v1 spectre_v2 spectre_v4 spectre_v5 flush_reload_branch prime_probe_array)，默认全部")
     parser.add_argument("-f", "--force-recompile", action="store_true", help="强制重新编译项目")
     parser.add_argument("--disable-phase3", action="store_true", help="禁用阶段3（AI语义初筛），直接对静态候选集合执行深度审计")
     parser.add_argument("--phase3-focus-leaks", default="", help="阶段3用户补充关注的泄密类型，使用英文逗号分隔（如 密钥泄漏,算法泄漏）")
