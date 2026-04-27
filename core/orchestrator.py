@@ -71,6 +71,47 @@ def find_func_source(func_name, src_dir):
 def default_emit(stage, message, data=None):
     print(f"[{stage}] {message}")
 
+def _env_flag(name, default="0"):
+    return str(os.environ.get(name, default)).strip().lower() in {"1", "true", "yes", "on"}
+
+def _env_int(name, default=0):
+    raw = str(os.environ.get(name, str(default))).strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+def emit_static_candidate_debug(candidates, emit_callback=default_emit):
+    """
+    调试输出：打印静态模板候选函数名（可通过环境变量开关控制）
+    - SC_DEBUG_CANDIDATE_NAMES=1 开启
+    - SC_DEBUG_CANDIDATE_LIMIT=数字 限制打印条数（<=0 代表不限制）
+    """
+    if not _env_flag("SC_DEBUG_CANDIDATE_NAMES", "0"):
+        return
+
+    limit = _env_int("SC_DEBUG_CANDIDATE_LIMIT", 0)
+    seen = set()
+    rows = []
+    for cand in candidates or []:
+        fn = str(cand.get("name", "Unknown")).strip() or "Unknown"
+        det = str(cand.get("detector", cand.get("pattern", "unknown"))).strip() or "unknown"
+        sig = (fn, det)
+        if sig in seen:
+            continue
+        seen.add(sig)
+        rows.append(sig)
+
+    emit_callback("info", f"[*] [debug] 静态候选函数明细（去重后 {len(rows)} 条）")
+    output_rows = rows if limit <= 0 else rows[:limit]
+    for i, (fn, det) in enumerate(output_rows, 1):
+        emit_callback("info", f"    [debug] {i}. {fn} [{det}]")
+
+    if limit > 0 and len(rows) > limit:
+        emit_callback("info", f"[*] [debug] 已截断输出：展示前 {limit} 条，其余 {len(rows) - limit} 条省略")
+
 
 def resolve_allowed_attack_types(selected_detectors):
     # 约定：检测模板名即漏洞类型名
@@ -263,7 +304,23 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
     if not bc_files:
         emit_callback("error", "[-] 预处理后未找到任何 .bc 文件，流程终止。")
         sys.exit(1)
-    bc_file = bc_files[0]  # 如果有多个，取第一个
+    
+    bc_file = None
+    # 若用户指定了 target_bin，优先匹配对应的 .bc（最符合直觉）
+    if target_bin:
+        target_bc_name = f"{os.path.basename(target_bin)}.bc"
+        for cand in bc_files:
+            if os.path.basename(cand) == target_bc_name:
+                bc_file = cand
+                break
+
+    # 回退策略：取最近修改的 .bc，避免误选到历史遗留产物
+    if bc_file is None:
+        bc_file = max(bc_files, key=os.path.getmtime)
+
+    if len(bc_files) > 1:
+        emit_callback("warning", f"[*] 检测到多个 .bc 文件({len(bc_files)}个)，已选择: {os.path.basename(bc_file)}")
+
     emit_callback("phase_1", "\n[>>> 阶段 1: 启动组件]")
     # 隐藏前端的具体绝对路径以保证简洁
     emit_callback("info", f"[*] 解析到 Bitcode 文件: {os.path.basename(bc_file)}")
@@ -296,6 +353,7 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
     if allowed_attack_types:
         emit_callback("info", f"[*] 本次审计攻击类型白名单: {', '.join(allowed_attack_types)}")
     emit_callback("info", f"[+] 发现 {len(candidates)} 个具有侧信道漏洞特征的候选函数。")
+    emit_static_candidate_debug(candidates, emit_callback=emit_callback)
     if not candidates:
         emit_callback("info", "[+] 目标项目中未发现明显失衡漏洞特征程序，安全。")
         return

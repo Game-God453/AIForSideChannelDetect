@@ -36,3 +36,4 @@ joern-cli.tar.gz
 .venv/
 docs/
 mock_frontend.zip
+tmp/
