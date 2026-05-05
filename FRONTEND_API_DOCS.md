@@ -21,6 +21,7 @@
 | `detectors` | String | 否 | 指定运行的检测器。可选值有 `"spectre_v1"`, `"spectre_v2"`, `"spectre_v4"`, `"spectre_v5"`, `"flush_reload_branch"`, `"prime_probe_array"`。如需同时使用多个，请用**英文逗号**隔开。若**不传此参数或传入空字符串**，则后端默认开启全部检测。 |
 | `enable_phase3_screening` | String/Boolean | 否 | 是否启用阶段 3（AI 语义初筛）。默认 `true`。传 `false`（或 `0/no/off`）时跳过阶段 3，直接将阶段 2 的候选函数送入阶段 4 深度审计。建议前端用开关按钮控制此参数。 |
 | `phase3_focus_leak_types` | String | 否 | 阶段 3 的用户补充关注泄密类型，使用**英文逗号**分隔（如 `密钥泄漏,算法泄漏,身份令牌泄漏`）。该字段仅在 `enable_phase3_screening=true` 时生效；若不传或为空，则沿用阶段 3 默认关注范围。 |
+| `flush_reload_mode` | String | 否 | `flush_reload_branch` 检测器模式单选。可选值：`"strict"`（默认严格，等价于 `SC_FLUSH_RELAXED=0` 且 `SC_FLUSH_STRICT_ENHANCED=0`）、`"relaxed"`、`"strict_enhanced"`。建议前端提供三选一单选框，仅在包含 `flush_reload_branch` 时启用。 |
 
 ### 返回响应
 

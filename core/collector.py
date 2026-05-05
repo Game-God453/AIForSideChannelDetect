@@ -16,7 +16,7 @@ def get_available_detectors():
             detectors.append(name)
     return detectors
 
-def run_detectors(bc_file, active_patterns=None, emit_callback=None):
+def run_detectors(bc_file, active_patterns=None, emit_callback=None, detector_options=None):
     """
     运行在 active_patterns 中的所有检测脚本。
     如果 active_patterns 为空或 None，代表执行所有可用的检测器。
@@ -29,6 +29,7 @@ def run_detectors(bc_file, active_patterns=None, emit_callback=None):
             print(msg)
 
     all_detectors = get_available_detectors()
+    detector_options = detector_options or {}
     if active_patterns:
         detectors_to_run = [d for d in all_detectors if d in active_patterns]
     else:
@@ -53,7 +54,8 @@ def run_detectors(bc_file, active_patterns=None, emit_callback=None):
             detector_mod = importlib.import_module(module_name)
             if hasattr(detector_mod, "get_function_candidates"):
                 log(f"[*] 正在运行检测器: {d_name} ...")
-                candidates = detector_mod.get_function_candidates(bc_file)
+                options = detector_options.get(d_name, {})
+                candidates = detector_mod.get_function_candidates(bc_file, **options)
                 # 收集 candidates 
                 for cand in candidates:
                     # 在结果中标注检测来源 (尽管在 detector 里也写了)
@@ -72,6 +74,6 @@ def run_detectors(bc_file, active_patterns=None, emit_callback=None):
     return all_candidates
 
 # 这是一个向后兼容的方法，提供给 orchestrator.py
-def get_function_candidates(bc_file, emit_callback=None):
+def get_function_candidates(bc_file, emit_callback=None, detector_options=None):
     # 如果通过老的方法调用，默认运行全部
-    return run_detectors(bc_file, active_patterns=None, emit_callback=emit_callback)
+    return run_detectors(bc_file, active_patterns=None, emit_callback=emit_callback, detector_options=detector_options)

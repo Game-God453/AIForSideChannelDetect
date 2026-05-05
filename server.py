@@ -28,7 +28,13 @@ def notification_callback(task_id, stage, message, data=None):
             "data": data
         })
 
-def run_analysis_task(task_id, project_dir, target_bin="", detectors=None, enable_phase3_screening=True, phase3_focus_leak_types=None):
+def _normalize_flush_reload_mode(mode_raw):
+    mode = str(mode_raw or "").strip().lower()
+    if mode in ("relaxed", "strict_enhanced", "strict"):
+        return mode
+    return ""
+
+def run_analysis_task(task_id, project_dir, target_bin="", detectors=None, enable_phase3_screening=True, phase3_focus_leak_types=None, flush_reload_mode=""):
     output_dir = os.path.join(OUTPUT_DIR, task_id)
     os.makedirs(output_dir, exist_ok=True)
     
@@ -46,6 +52,7 @@ def run_analysis_task(task_id, project_dir, target_bin="", detectors=None, enabl
             force_recompile=True,
             enable_phase3_screening=enable_phase3_screening,
             phase3_focus_leak_types=phase3_focus_leak_types,
+            flush_reload_mode=flush_reload_mode,
             emit_callback=emit
         )
         emit("complete", "分析任务完成")
@@ -80,6 +87,7 @@ def upload_project():
     enable_phase3_screening = enable_phase3_raw not in ("0", "false", "no", "off")
     phase3_focus_raw = str(request.form.get("phase3_focus_leak_types", "")).strip()
     phase3_focus_leak_types = [x.strip() for x in phase3_focus_raw.split(",") if x.strip()]
+    flush_reload_mode = _normalize_flush_reload_mode(request.form.get("flush_reload_mode", ""))
 
     task_id = str(uuid.uuid4())
     task_dir = os.path.join(UPLOAD_DIR, task_id)
@@ -105,7 +113,10 @@ def upload_project():
 
     # Start task
     task_queues[task_id] = queue.Queue()
-    thread = threading.Thread(target=run_analysis_task, args=(task_id, project_dir, target_bin, detectors, enable_phase3_screening, phase3_focus_leak_types))
+    thread = threading.Thread(
+        target=run_analysis_task,
+        args=(task_id, project_dir, target_bin, detectors, enable_phase3_screening, phase3_focus_leak_types, flush_reload_mode)
+    )
     thread.daemon = True
     thread.start()
 

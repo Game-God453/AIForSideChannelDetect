@@ -83,11 +83,16 @@ def _env_int(name, default=0):
     except ValueError:
         return default
 
+def _default_debug_candidate_file():
+    # 默认写到仓库根目录的 tmp.txt
+    return os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "tmp.txt"))
+
 def emit_static_candidate_debug(candidates, emit_callback=default_emit):
     """
     调试输出：打印静态模板候选函数名（可通过环境变量开关控制）
     - SC_DEBUG_CANDIDATE_NAMES=1 开启
     - SC_DEBUG_CANDIDATE_LIMIT=数字 限制打印条数（<=0 代表不限制）
+    - SC_DEBUG_CANDIDATE_FILE=路径 指定候选函数写入文件（默认 ../tmp.txt）
     """
     if not _env_flag("SC_DEBUG_CANDIDATE_NAMES", "0"):
         return
@@ -103,6 +108,17 @@ def emit_static_candidate_debug(candidates, emit_callback=default_emit):
             continue
         seen.add(sig)
         rows.append(sig)
+
+    # 文件中始终写全量（不受控制台 limit 截断影响）
+    debug_file = os.environ.get("SC_DEBUG_CANDIDATE_FILE", "").strip() or _default_debug_candidate_file()
+    try:
+        with open(debug_file, "w", encoding="utf-8") as f:
+            f.write(f"静态候选函数明细（去重后 {len(rows)} 条）\n")
+            for i, (fn, det) in enumerate(rows, 1):
+                f.write(f"{i}. {fn} [{det}]\n")
+        emit_callback("info", f"[*] [debug] 候选函数已写入: {debug_file}")
+    except Exception as e:
+        emit_callback("warning", f"[*] [debug] 候选函数写入失败: {debug_file} ({e})")
 
     emit_callback("info", f"[*] [debug] 静态候选函数明细（去重后 {len(rows)} 条）")
     output_rows = rows if limit <= 0 else rows[:limit]
@@ -280,7 +296,29 @@ def enrich_candidates_with_source_args(candidates, bc_file, src_dir, emit_callba
 
     return candidates
 
-def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_key=None, detectors=None, force_recompile=False, enable_phase3_screening=True, phase3_focus_leak_types=None, emit_callback=default_emit):
+def _normalize_flush_reload_mode(flush_reload_mode):
+    mode = str(flush_reload_mode or "").strip().lower()
+    if mode in ("relaxed", "strict_enhanced", "strict"):
+        return mode
+    return ""
+
+def _build_detector_options(detectors, flush_reload_mode, emit_callback=default_emit):
+    mode = _normalize_flush_reload_mode(flush_reload_mode)
+    if not mode:
+        return {}
+
+    active = set(detectors or get_available_detectors())
+    if "flush_reload_branch" not in active:
+        return {}
+
+    emit_callback("info", f"[*] flush_reload_branch 模式: {mode}")
+    return {
+        "flush_reload_branch": {
+            "mode": mode
+        }
+    }
+
+def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_key=None, detectors=None, force_recompile=False, enable_phase3_screening=True, phase3_focus_leak_types=None, flush_reload_mode="", emit_callback=default_emit):
     if not api_key:
         api_key = os.environ.get("DEEPSEEK_API_KEY", "sk-29887bdee44541e9a8ec03f2f2df5106")
         
@@ -346,7 +384,13 @@ def run_analysis(project_dir, output_dir="./analysis_out", target_bin="", api_ke
 
     # 2. 静态检测粗筛
     emit_callback("phase_2", "\n[>>> 阶段 2: 静态初步分析]")
-    candidates = run_detectors(bc_file, active_patterns=detectors, emit_callback=emit_callback)
+    detector_options = _build_detector_options(detectors, flush_reload_mode, emit_callback=emit_callback)
+    candidates = run_detectors(
+        bc_file,
+        active_patterns=detectors,
+        emit_callback=emit_callback,
+        detector_options=detector_options
+    )
     allowed_attack_types = resolve_allowed_attack_types(detectors)
     emit_callback("info", "[*] 正在通过源码快速恢复函数参数原名...")
     candidates = enrich_candidates_with_source_args(candidates, bc_file, project_dir, emit_callback)
@@ -472,6 +516,7 @@ def main():
     parser.add_argument("-f", "--force-recompile", action="store_true", help="强制重新编译项目")
     parser.add_argument("--disable-phase3", action="store_true", help="禁用阶段3（AI语义初筛），直接对静态候选集合执行深度审计")
     parser.add_argument("--phase3-focus-leaks", default="", help="阶段3用户补充关注的泄密类型，使用英文逗号分隔（如 密钥泄漏,算法泄漏）")
+    parser.add_argument("--flush-reload-mode", default="", choices=["", "strict", "relaxed", "strict_enhanced"], help="flush_reload_branch 模式：strict(默认严格)/relaxed/strict_enhanced")
     args = parser.parse_args()
     
     phase3_focus_leak_types = [x.strip() for x in str(args.phase3_focus_leaks).split(",") if x.strip()]
@@ -484,7 +529,8 @@ def main():
         detectors=args.detectors,
         force_recompile=args.force_recompile,
         enable_phase3_screening=not args.disable_phase3,
-        phase3_focus_leak_types=phase3_focus_leak_types
+        phase3_focus_leak_types=phase3_focus_leak_types,
+        flush_reload_mode=args.flush_reload_mode
     )
 
 if __name__ == "__main__":
