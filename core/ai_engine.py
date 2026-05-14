@@ -54,7 +54,7 @@ class SideChannelAI:
 
     def _normalize_attack_label(self, label):
         text = (label or "").strip().lower()
-        text = re.sub(r"[\s\-_+/]+", "", text)
+        text = re.sub(r"[^\w\u4e00-\u9fff]+", "", text)
         return text
 
     def _canonicalize_attack_type(self, raw_attack_type, allowed_attack_types):
@@ -70,6 +70,24 @@ class SideChannelAI:
         for allowed in (allowed_attack_types or []):
             if normalized == self._normalize_attack_label(allowed):
                 return allowed
+
+        # 兼容 AI 输出的泛化名词：当函数仅允许一个模板时，可映射到唯一模板。
+        # 典型场景：模型输出 "Timing Attack/时序攻击"，而函数只命中 flush_reload_branch。
+        timing_alias = {
+            "timingattack",
+            "timingsidechannel",
+            "timesidechannel",
+            "定时攻击",
+            "时序攻击",
+            "时间侧信道攻击",
+            "时序侧信道攻击"
+        }
+        if (
+            (normalized in timing_alias or "timingattack" in normalized or "定时攻击" in normalized or "时序攻击" in normalized)
+            and len(allowed_attack_types or []) == 1
+        ):
+            return (allowed_attack_types or [])[0]
+
         return "无"
 
     def _build_function_allowed_attack_map(self, functions_data, allowed_attack_types):
@@ -113,7 +131,14 @@ class SideChannelAI:
                         reason = "模型输出的漏洞类型不在该函数命中的静态模板范围内，按“无”处理。"
                     else:
                         reason += "（漏洞类型不在该函数命中的静态模板范围内，已按“无”处理）"
-            elif func_name not in function_allowed_map:
+            else:
+                # 若模型输出与最终规范化结果不一致，追加解释，便于前端与答辩排查。
+                raw_norm = self._normalize_attack_label(str(raw_attack))
+                norm_norm = self._normalize_attack_label(str(normalized_attack))
+                if raw_norm and raw_norm != norm_norm:
+                    reason += f"（模型输出类型已规范化映射为 {normalized_attack}）"
+
+            if normalized_attack != "无" and func_name not in function_allowed_map:
                 reason += "（未命中函数级模板映射，按全局白名单校验）"
 
             sanitized.append({

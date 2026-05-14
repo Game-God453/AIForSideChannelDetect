@@ -25,6 +25,8 @@ export FORCE_UNSAFE_CONFIGURE=1
 
 echo "[*] 正在进入项目目录: $PROJECT_DIR"
 mkdir -p "$OUTPUT_DIR"
+# 清理上一次分析残留，避免误选旧 .bc / cpg
+rm -f "$OUTPUT_DIR"/*.bc "$OUTPUT_DIR"/cpg.bin "$OUTPUT_DIR"/ai_audit_report.txt 2>/dev/null || true
 cd "$PROJECT_DIR" || exit
 
 # 3. 清理与构建
@@ -54,23 +56,60 @@ elif [ -f "./CMakeLists.txt" ]; then
 fi
 
 echo "[*] 开始编译..."
-make $MAKEFILE_OPT CC="$CC" CXX="$CXX" LDCMD="$CC" -j$(nproc) || \
-make $MAKEFILE_OPT CC="$CC" CXX="$CXX" LDCMD="$CC" build_apps || \
-make $MAKEFILE_OPT CC="$CC" CXX="$CXX" LDCMD="$CC" -j1
+if make $MAKEFILE_OPT CC="$CC" CXX="$CXX" LDCMD="$CC" -j$(nproc); then
+    :
+elif make $MAKEFILE_OPT CC="$CC" CXX="$CXX" LDCMD="$CC" build_apps; then
+    :
+elif make $MAKEFILE_OPT CC="$CC" CXX="$CXX" LDCMD="$CC" -j1; then
+    :
+else
+    echo "[-] 警告：make 编译失败，将尝试源码级 bitcode 回退方案。"
+fi
 
 # 4. 提取 Bitcode
 if [ -n "$TARGET_BIN" ]; then
     FIND_BIN=$(find . -name "$TARGET_BIN" -type f -executable | head -n 1)
 else
-    FIND_BIN=$(find . -maxdepth 3 -type f -executable \( -name "*.so" -o -name "*.a" -o ! -name "*.*" \) | xargs du -b 2>/dev/null | sort -nr | head -n 1 | awk '{print $2}')
+    FIND_BIN=$(find . -maxdepth 3 -type f -executable \( -name "*.so" -o -name "*.a" -o ! -name "*.*" \) | xargs -r du -b 2>/dev/null | sort -nr | head -n 1 | awk '{print $2}')
 fi
 
 if [ -n "$FIND_BIN" ] && [ -f "$FIND_BIN" ]; then
     echo "[+] 找到目标: $FIND_BIN，开始提取 bc..."
-    extract-bc "$FIND_BIN"
-    cp "${FIND_BIN}.bc" "$OUTPUT_DIR/" || cp "$(basename ${FIND_BIN}).bc" "$OUTPUT_DIR/" 2>/dev/null
+    if extract-bc "$FIND_BIN"; then
+        if [ -f "${FIND_BIN}.bc" ]; then
+            cp "${FIND_BIN}.bc" "$OUTPUT_DIR/"
+        elif [ -f "$(basename "${FIND_BIN}").bc" ]; then
+            cp "$(basename "${FIND_BIN}").bc" "$OUTPUT_DIR/"
+        else
+            echo "[-] 警告：extract-bc 执行后未找到产出的 .bc 文件。"
+        fi
+    else
+        echo "[-] 警告：extract-bc 失败。"
+    fi
 else
     echo "[-] 警告：未找到可用的二进制文件。"
+fi
+
+# 4.1 回退：若依旧没有 .bc，则直接对源码进行 clang -emit-llvm 编译
+if ! ls "$OUTPUT_DIR"/*.bc >/dev/null 2>&1; then
+    echo "[*] 未检测到任何 .bc，尝试源码级回退编译..."
+    FALLBACK_COUNT=0
+    while IFS= read -r src; do
+        rel="${src#./}"
+        stem="${rel%.*}"
+        safe_name="$(echo "$stem" | tr '/ ' '__')"
+        out_bc="$OUTPUT_DIR/${safe_name}.bc"
+        echo "[*] fallback clang -emit-llvm: $rel -> $(basename "$out_bc")"
+        if clang -emit-llvm -c -g -O0 "$src" -o "$out_bc"; then
+            FALLBACK_COUNT=$((FALLBACK_COUNT + 1))
+        fi
+    done < <(find . -maxdepth 4 -type f \( -name "*.c" -o -name "*.cc" -o -name "*.cpp" \))
+
+    if [ "$FALLBACK_COUNT" -gt 0 ]; then
+        echo "[+] 回退编译成功，生成 $FALLBACK_COUNT 个 .bc 文件。"
+    else
+        echo "[-] 回退编译失败：未能从源码生成任何 .bc 文件。"
+    fi
 fi
 
 # 5. 生成 Joern CPG
