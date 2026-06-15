@@ -1,0 +1,4 @@
+# Python 编排脚本依赖（scripts/run_constant_time_tests.py）
+# 仅使用 Python 标准库，无需 pip 安装第三方包
+#
+# 要求 Python 3.8+
